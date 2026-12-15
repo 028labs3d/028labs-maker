@@ -21,6 +21,9 @@ const textoSobre = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 *
 const pintar = () => document.querySelectorAll('[data-cor]').forEach(e => { if (HEX.test(e.dataset.cor)) { e.style.setProperty('--cor', e.dataset.cor); e.style.setProperty('--txt', textoSobre(e.dataset.cor)); } });
 // Tabelas viram cartões no celular: cada célula recebe o título da sua coluna.
 const rotular = root => root.querySelectorAll('table').forEach(t => { const h = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { td.dataset.label = h[i] || ''; })); });
+const SEC_KEY = 'maker_secoes_fechadas';
+const fechadas = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || '[]'); } catch { return []; } };
+const secao = (id, titulo, corpo, cls = 'card') => `<details class="${cls} sec" data-sec="${id}"${fechadas().includes(id) ? '' : ' open'}><summary><h3>${titulo}</h3></summary>${corpo}</details>`;
 const ultimoMatKey = () => 'maker_ultimo_mat_' + S.user.id;
 const ultimoMat = () => { try { const id = localStorage.getItem(ultimoMatKey()); return S.materials.some(m => m.id === id) ? id : S.materials[0]?.id || ''; } catch { return S.materials[0]?.id || ''; } };
 const DEFAULT_CANAIS = [
@@ -43,6 +46,11 @@ const PARAMS = [
   ['descMinima', 'Desconto do preço mínimo', 'pct', 'Para clientes frequentes e negociação.'],
   ['descAtacado', 'Desconto de atacado', 'pct', 'Aplicado nas vendas diretas a partir da quantidade abaixo.'],
   ['atacadoQtdMin', 'Atacado a partir de (peças)', 'num', '0 desliga o atacado.'],
+  ['potenciaPadraoW', 'Impressora de referência: potência média (W)', 'num', 'Usada quando o orçamento não escolhe impressora.'],
+  ['valorImpressoraPadrao', 'Impressora de referência: valor (R$)', 'brl', ''],
+  ['vidaUtilPadrao', 'Impressora de referência: vida útil (horas)', 'num', ''],
+  ['manutencaoMensalPadrao', 'Impressora de referência: manutenção/mês (R$)', 'brl', ''],
+  ['horasMesPadrao', 'Impressora de referência: horas imprimindo/mês', 'num', ''],
 ];
 
 // ---------- utilidades ----------
@@ -60,14 +68,15 @@ const impE = i => i && ({ id: i.id, nome: i.nome, potencia: +i.potencia, valorAq
 const alerta = (t, k = 'err') => `<div class="alert ${k}">${esc(t)}</div>`;
 const planBadge = () => `${isPro() ? '<span class="badge pro">Pro</span>' : '<span class="badge">Free</span>'}${S.profile.is_beta ? ' <span class="badge beta">Beta</span>' : ''}`;
 async function acao(btn, fn) {
-  if (btn) btn.disabled = true;
-  try { await fn(); } catch (e) { toast(msgErro(e)); } finally { if (btn && btn.isConnected) btn.disabled = false; }
+  const txt = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); if (btn.type === 'submit') btn.textContent = 'Salvando…'; }
+  try { await fn(); } catch (e) { toast(msgErro(e)); } finally { if (btn && btn.isConnected) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = txt; } }
 }
 
 // ---------- rascunho do cálculo ----------
 function emptyDraft() {
   return { nome: '', quantidade: 1, materiaisItens: [{ lineId: uid(), materialId: ultimoMat(), peso: 0 }],
-    impressoraId: S.printers[0]?.id || '', dias: 0, horas: 0, minutos: 0,
+    impressoraId: S.printers.some(i => i.id === S.settings.impressoraPadraoId) ? S.settings.impressoraPadraoId : S.printers[0]?.id || '', dias: 0, horas: 0, minutos: 0,
     usaLote: false, capacidadeFornada: 0, modoProducao: 'sobDemanda', completarFornada: false, pesoFornadaParcialOverride: 0, tempoFornadaParcial: 0,
     pecasPorAnuncio: 1, pecasPorKitSocial: 1, maoObraValor: cfg().maoObraPadrao || 0, extrasItens: [],
     canalVendaId: canais()[0]?.id || '', categoriaVenda: 'social', descontoComercial: 0, freteCliente: 0, acrescimoPeca: 0,
@@ -244,11 +253,13 @@ const views = {
           <div class="grid g2">
             <div><label for="c-nome">Produto</label><input id="c-nome" name="nome" maxlength="120" value="${esc(d.nome)}" placeholder="Ex.: Vaso geométrico M"></div>
             <div><label for="c-qtd">Quantidade de peças</label><input id="c-qtd" name="quantidade" type="number" min="1" step="1" value="${d.quantidade}" inputmode="numeric"></div>
+          </div>
+          ${secao('cliente', 'Cliente, status e observações', `<div class="grid g2">
             <div><label for="c-cli">Cliente <span class="hint">Opcional.</span></label><input id="c-cli" name="cliente" maxlength="120" value="${esc(d.cliente)}" autocomplete="off"></div>
             <div><label for="c-data">Data</label><input id="c-data" name="data" type="date" value="${esc(d.data)}"></div>
             <div><label for="c-status">Status <span class="hint">Ao aprovar, o preço fica travado.</span></label><select id="c-status" name="status">${STATUS.map(x => `<option${x === d.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
           </div>
-          <div class="field mt"><label for="c-obs">Observações <span class="hint">Aparecem no PDF para o cliente.</span></label><textarea id="c-obs" name="observacoes" maxlength="1000" rows="2">${esc(d.observacoes)}</textarea></div></div>
+          <div class="field mt"><label for="c-obs">Observações <span class="hint">Aparecem no PDF para o cliente.</span></label><textarea id="c-obs" name="observacoes" maxlength="1000" rows="2">${esc(d.observacoes)}</textarea></div>`, 'sub-sec mt')}</div>
         <div class="card"><h3>Material</h3><p class="small muted">${d.usaLote ? 'Peso de <b>uma fornada cheia</b>, como o fatiador mostra.' : 'Peso total gasto no pedido inteiro, como o fatiador mostra (não multiplique pela quantidade).'} Filamentos agrupados por tipo.</p>
           ${d.materiaisItens.map(it => `<div class="line-item">
             <select name="mat-${esc(it.lineId)}" aria-label="Filamento">${optMat(it.materialId)}</select>
@@ -257,7 +268,7 @@ const views = {
           <button type="button" class="btn ghost sm" data-action="add-mat">+ Filamento</button></div>
         <div class="card"><h3>Impressão</h3>
           <div class="field"><label><input type="checkbox" name="usaLote" data-rerender${d.usaLote ? ' checked' : ''}>Imprimo em fornadas (várias peças juntas na mesma mesa)</label></div>
-          <div class="field"><label for="c-imp">Impressora</label><select id="c-imp" name="impressoraId"><option value="">Referência (Bambu Lab A1)</option>${S.printers.map(i => `<option value="${esc(i.id)}"${i.id === d.impressoraId ? ' selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></div>
+          <div class="field"><label for="c-imp">Impressora</label><select id="c-imp" name="impressoraId"><option value="">Impressora de referência (Custos e margens)</option>${S.printers.map(i => `<option value="${esc(i.id)}"${i.id === d.impressoraId ? ' selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></div>
           ${d.usaLote ? `<div class="grid g2">
             <div><label for="c-cap">Peças por fornada</label><input id="c-cap" name="capacidadeFornada" type="number" min="1" step="1" value="${d.capacidadeFornada || ''}" inputmode="numeric"></div>
             <div><label for="c-modo">Modo de produção</label><select id="c-modo" name="modoProducao" data-rerender>
@@ -275,23 +286,22 @@ const views = {
               <div><label for="c-pp">Peso da fornada parcial (g)</label><input id="c-pp" name="pesoFornadaParcialOverride" type="number" min="0" step="1" value="${d.pesoFornadaParcialOverride || ''}" inputmode="decimal"></div>
               <div><label for="c-tp">Tempo da fornada parcial (horas)</label><input id="c-tp" name="tempoFornadaParcial" type="number" min="0" step="0.1" value="${d.tempoFornadaParcial || ''}" inputmode="decimal"></div></div>` : ''}
         </div>
-        <div class="card"><h3>Mão de obra e extras</h3>
+        ${secao('extras', 'Mão de obra e extras', `
           <div class="field"><label for="c-mo">Mão de obra deste pedido (R$) <span class="hint">Pós-processamento, pintura, montagem. Opcional: a taxa de operação já cobre o trabalho básico.</span></label><input id="c-mo" name="maoObraValor" type="number" min="0" step="0.01" value="${d.maoObraValor || ''}" inputmode="decimal"></div>
           ${extras().length ? d.extrasItens.map(it => `<div class="line-item">
             <select name="extra-${esc(it.lineId)}" aria-label="Embalagem ou adicional">${optExt(it.extraId)}</select>
             <input name="eqtd-${esc(it.lineId)}" type="number" min="0" step="1" value="${it.quantidade || ''}" aria-label="Quantidade" inputmode="numeric">
             <button type="button" class="btn ghost sm" data-action="rm-ext" data-id="${esc(it.lineId)}" aria-label="Remover">✕</button></div>`).join('') + '<button type="button" class="btn ghost sm" data-action="add-ext">+ Embalagem / adicional</button>'
             : '<p class="small muted">Embalagens e adicionais podem ser cadastrados em <a href="#/config">Custos e margens</a>.</p>'}
-        </div>
-        <div class="card"><h3>Venda</h3>
+        `)}
+        ${secao('venda', 'Venda: desconto, frete e kits', `
           <div class="grid g2">
-            <div><label for="c-canal">Marketplace <span class="hint">Define taxas e a cor do cartão.</span></label><select id="c-canal" name="canalVendaId">${canais().map(c => `<option value="${esc(c.id)}"${c.id === d.canalVendaId ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
             <div><label for="c-acr">Acréscimo de mercado (R$ por peça) <span class="hint">Quando o mercado paga mais que o calculado.</span></label><input id="c-acr" name="acrescimoPeca" type="number" min="0" step="0.01" value="${d.acrescimoPeca || ''}" inputmode="decimal"></div>
             <div><label for="c-desc">Desconto neste pedido (R$)</label><input id="c-desc" name="descontoComercial" type="number" min="0" step="0.01" value="${d.descontoComercial || ''}" inputmode="decimal"></div>
             <div><label for="c-frete">Frete cobrado do cliente (R$) <span class="hint">Só vendas diretas.</span></label><input id="c-frete" name="freteCliente" type="number" min="0" step="0.01" value="${d.freteCliente || ''}" inputmode="decimal"></div>
             <div><label for="c-kit">Peças por anúncio (marketplace) <span class="hint">Kit: a taxa fixa é cobrada 1× por anúncio.</span></label><input id="c-kit" name="pecasPorAnuncio" type="number" min="1" step="1" value="${d.pecasPorAnuncio}" inputmode="numeric"></div>
             <div><label for="c-kits">Peças por kit (redes sociais) <span class="hint">Só mostra o preço do kit; não muda o pedido.</span></label><input id="c-kits" name="pecasPorKitSocial" type="number" min="1" step="1" value="${d.pecasPorKitSocial}" inputmode="numeric"></div>
-          </div></div>
+          </div>`)}
       </div>
       <div class="calc-result"><div class="card" id="calc-result" aria-live="polite">${resultado()}</div></div>
     </form>`;
@@ -312,7 +322,7 @@ const views = {
       <p class="small muted">Orçamentos em aberto são recalculados com seus custos atuais ao abrir; aprovados mantêm o preço travado. A tabela mostra os valores salvos.</p></div>`;
   },
 
-  materiais: () => crudView('materials'),
+  materiais: () => crudView('materials') + compras(),
   impressoras: () => crudView('printers'),
 
   config() {
@@ -321,6 +331,9 @@ const views = {
     <form data-form="negocio" class="card row" novalidate>
       <div><label for="n-neg">Nome do seu negócio <span class="hint">Aparece no texto do WhatsApp e no PDF do orçamento.</span></label><input id="n-neg" name="negocio" maxlength="80" value="${esc(S.settings.negocio || '')}"></div>
       <button class="btn" type="submit">Salvar</button></form>
+    ${S.printers.length ? `<form data-form="impPadrao" class="card row" novalidate>
+      <div><label for="n-imp">Impressora padrão dos novos orçamentos</label><select id="n-imp" name="impressoraPadraoId">${S.printers.map(i => `<option value="${esc(i.id)}"${i.id === S.settings.impressoraPadraoId ? ' selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></div>
+      <button class="btn" type="submit">Salvar</button></form>` : ''}
     <form data-form="params" class="card" novalidate><h3>Parâmetros de custo e preço</h3>
       <div class="grid g3">${PARAMS.map(([k, l, t, h]) => `<div><label for="p-${k}">${esc(l)}${h ? `<span class="hint">${esc(h)}</span>` : ''}</label>
         <input id="p-${k}" name="${k}" type="number" min="0" step="${t === 'pct' ? '0.1' : t === 'brl' ? '0.01' : '1'}" value="${t === 'pct' ? r2((c[k] || 0) * 100) : (c[k] || 0)}" inputmode="decimal"></div>`).join('')}</div>
@@ -364,6 +377,10 @@ const views = {
   conta() {
     const p = S.profile;
     return `<div class="main-head"><h1>Conta e plano</h1></div>
+    <div class="card"><h3>Backup dos seus dados</h3>
+      <p class="small muted">Baixe um arquivo com filamentos, impressoras, orçamentos e configurações. Importar <b>adiciona</b> os registros do arquivo à sua conta e substitui as configurações.</p>
+      <div class="row"><button class="btn ghost" data-action="backup">Baixar backup (JSON)</button>
+        <div><label for="b-arq">Importar backup</label><input id="b-arq" type="file" accept="application/json,.json" data-backup></div></div></div>
     <div class="card row"><div><h3>Aparência</h3><p class="small muted">Escolha o tema claro ou escuro. Vale para este navegador.</p></div><button type="button" class="btn ghost" data-theme-toggle>Tema</button></div>
     <div class="card"><h3>Plano atual: ${planBadge()}</h3>
       ${isPro() ? `<p>Você tem acesso a todos os recursos Pro${p.plan_expires_at ? ` até ${fmtData(p.plan_expires_at)}` : ''}.${p.is_beta ? ' Obrigado por testar o beta!' : ''}</p>`
@@ -387,7 +404,10 @@ const views = {
       <p class="muted">Encontrou um problema ou tem uma ideia? Conte pra gente. Lemos todas as mensagens.</p>
       <div class="field"><label for="f-kind">Tipo</label><select id="f-kind" name="kind"><option value="sugestao">Sugestão</option><option value="problema">Problema</option><option value="outro">Outro</option></select></div>
       <div class="field"><label for="f-msg">Mensagem</label><textarea id="f-msg" name="message" maxlength="2000" required></textarea></div>
-      <button class="btn" type="submit">Enviar</button></form>`;
+      <button class="btn" type="submit">Enviar</button></form>
+    <div class="card"><h3>Suas mensagens</h3>${S.meusFeedbacks == null ? (carregarFeedbacks(), '<p class="muted">Carregando…</p>')
+      : S.meusFeedbacks.length ? S.meusFeedbacks.map(f => `<div class="kv"><span>${esc(f.message)}</span><b class="small">${{ sugestao: 'Sugestão', problema: 'Problema' }[f.kind] || 'Outro'} · ${fmtData(f.created_at)}</b></div>`).join('')
+      : '<p class="muted small">Você ainda não enviou mensagens.</p>'}</div>`;
   },
 
   admin() {
@@ -454,6 +474,7 @@ function resultado() {
     <input type="radio" name="categoriaVenda" value="${id}"${d.categoriaVenda === id ? ' checked' : ''}><b>${titulo}</b>
     <div class="p">${preco}</div><div class="small muted">${sub}</div>
     <div class="small">Lucro ${fmtR(b.lucro)} · margem ${fmtP(b.margemReal)} · piso ${fmtR(piso)}</div></label>`;
+  const canaisEcom = canais().filter(ch => E.faixasDoCanal(ch).some(f => f.comissao > 0 || f.taxaFixa > 0));
   const ec = cat.ecommerce, pl = r.producaoLote, fb = r.final, q = r.qtd || 1;
   const kitS = c => cat.social.kitSocial > 1 ? ` · kit de ${cat.social.kitSocial}: ${fmtR(c.precoKit)}` : '';
   const producao = !pl?.usaLote ? '' : pl.modo === 'compartilhado'
@@ -476,7 +497,7 @@ function resultado() {
     <div class="prices">
       ${opt('social', 'Redes sociais / WhatsApp', `${fmtR(cat.social.unit)} <span class="small">por peça</span>`, `Total ${fmtR(cat.social.preco)}${kitS(cat.social)}`, cat.social.b, cat.social.pricing.precoMinimo)}
       ${opt('minima', 'Preço mínimo (negociação)', `${fmtR(cat.minima.unit)} <span class="small">por peça</span>`, `Total ${fmtR(cat.minima.preco)}${kitS(cat.minima)}`, cat.minima.b, cat.minima.pricing.precoMinimo)}
-      ${opt('ecommerce', `Marketplace${ec.canal ? ' — ' + esc(ec.canal.nome) : ''}`, `${fmtR(ec.precoAnuncio)} <span class="small">por anúncio${ec.kit > 1 ? ` (kit de ${ec.kit})` : ''}</span>`, `Total ${fmtR(ec.preco)} · taxas ${fmtR(ec.b.comissaoV)} · ${esc(E.descreverFaixa(ec.b.faixa))}`, ec.b, ec.pricing.precoMinimo, corCanal(ec.canal))}
+      ${opt('ecommerce', canaisEcom.length ? `<select id="c-canal" class="cat-select" name="canalVendaId" aria-label="Marketplace">${canaisEcom.map(ch => `<option value="${esc(ch.id)}"${ch.id === ec.canal?.id ? ' selected' : ''}>${esc(ch.nome)}</option>`).join('')}</select>` : 'Marketplace <span class="small">(cadastre um canal em Custos e margens)</span>', `${fmtR(ec.precoAnuncio)} <span class="small">por anúncio${ec.kit > 1 ? ` (kit de ${ec.kit})` : ''}</span>`, `Total ${fmtR(ec.preco)} · taxas ${fmtR(ec.b.comissaoV)} · ${esc(E.descreverFaixa(ec.b.faixa))}`, ec.b, ec.pricing.precoMinimo, corCanal(ec.canal))}
     </div>
     ${r.descontoComercial > 0 || r.freteCliente > 0 ? `<div class="kv"><span>Total ao cliente (com desconto/frete)</span><b>${fmtR(r.totalCliente)}</b></div>
       <div class="kv"><span>Lucro após desconto</span><b>${fmtR(r.final.lucro)}</b></div>` : ''}
@@ -511,6 +532,24 @@ const CRUD = {
     col: i => `${i.potencia} W · ${fmtR(E.custoHoraImpressora(impE(i)).total)}/h de máquina` },
 };
 const lista = t => t === 'materials' ? S.materials : S.printers;
+// shortcut: compras ficam em user_settings.config (limite de 200 e dos 32 KB do jsonb); tabela própria quando houver relatórios de compras.
+const listaCompras = () => Array.isArray(S.settings.compras) ? S.settings.compras : [];
+function compras() {
+  const nomeMat = id => S.materials.find(m => m.id === id)?.nome || '(removido)';
+  return `<div class="card"><h3>Registro de compras</h3>
+    <p class="small muted">Anote cada rolo comprado: o histórico mostra quanto o quilo custou ao longo do tempo e pode atualizar o preço do filamento.</p>
+    ${S.materials.length ? `<form data-form="compra" novalidate><div class="grid g3">
+      <div><label for="k-mat">Filamento</label><select id="k-mat" name="materialId">${S.materials.map(m => `<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('')}</select></div>
+      <div><label for="k-data">Data</label><input id="k-data" name="data" type="date" value="${hoje()}"></div>
+      <div><label for="k-forn">Fornecedor</label><input id="k-forn" name="fornecedor" maxlength="60" placeholder="Loja, site…"></div>
+      <div><label for="k-peso">Peso comprado (g)</label><input id="k-peso" name="peso" type="number" min="1" step="1" value="1000" inputmode="numeric"></div>
+      <div><label for="k-preco">Preço pago (R$)</label><input id="k-preco" name="preco" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div><label class="mt"><input type="checkbox" name="atualizar" checked>Atualizar o preço do filamento</label></div></div>
+      <button class="btn" type="submit">Registrar compra</button></form>` : '<p class="muted small">Cadastre um filamento acima para registrar compras.</p>'}
+    ${listaCompras().length ? `<div class="table-wrap mt"><table><thead><tr><th>Data</th><th>Filamento</th><th>Fornecedor</th><th class="num">Peso</th><th class="num">Preço</th><th class="num">R$/kg</th><th></th></tr></thead><tbody>
+      ${listaCompras().map(k => `<tr><td>${fmtData(k.data + 'T00:00:00')}</td><td>${esc(nomeMat(k.materialId))}</td><td>${esc(k.fornecedor)}</td><td class="num">${k.peso} g</td><td class="num">${fmtR(k.preco)}</td>
+        <td class="num">${fmtR(k.preco / k.peso * 1000)}</td><td class="num"><button class="btn ghost sm" data-action="rm-compra" data-id="${esc(k.id)}">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+}
 function crudView(t) {
   const C = CRUD[t], rows = lista(t), ed = S.editRow && S.editRow.t === t ? S.editRow.row : null;
   return `<div class="main-head"><h1>${C.titulo}</h1></div>
@@ -554,6 +593,11 @@ async function carregar() {
   S.settings = (ok(st) || {}).config || {};
   S.materials = ok(m); S.printers = ok(i); S.calcs = ok(c);
 }
+async function carregarFeedbacks() {
+  try { S.meusFeedbacks = ok(await sb.from('feedback').select('kind,message,created_at').order('created_at', { ascending: false }).limit(20)); }
+  catch { S.meusFeedbacks = []; }
+  if (S.route === 'feedback') render();
+}
 async function carregarAdmin() {
   try {
     const [stats, users, invites, feedback] = await Promise.all(['admin_stats', 'admin_list_users', 'admin_list_invites', 'admin_list_feedback'].map(f => sb.rpc(f)));
@@ -582,6 +626,14 @@ const actions = {
   async 'copiar-convite'(b) { toast(await copiar(`${location.origin}/auth?convite=${encodeURIComponent(b.dataset.code)}`) ? 'Link de convite copiado. Envie para o beta tester.' : 'Não foi possível copiar neste navegador.'); },
   'editar-canal'(b) { S.editCanal = b.dataset.id; render(); document.getElementById('form-faixas')?.scrollIntoView({ block: 'center' }); },
   'cancelar-canal'() { S.editCanal = null; render(); },
+  backup() {
+    const limpa = r => { const { user_id, ...x } = r; return x; };
+    const dados = { app: '028labs-maker', versao: 1, exportado_em: new Date().toISOString(), settings: S.settings,
+      materials: S.materials.map(limpa), printers: S.printers.map(limpa), calculations: S.calcs.map(limpa) };
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' })), download: `028labs-maker-backup-${hoje()}.json` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+  async 'rm-compra'(b) { S.settings.compras = listaCompras().filter(k => k.id !== b.dataset.id); await salvarSettings(); render(); },
   novo() { if (!descartar()) return; S.draft = emptyDraft(); S.editId = null; S.sujo = false; if (S.route === 'calc') render(); },
   'add-mat'() { S.draft.materiaisItens.push({ lineId: uid(), materialId: ultimoMat(), peso: 0 }); render(); },
   'rm-mat'(b) { S.draft.materiaisItens = S.draft.materiaisItens.filter(x => x.lineId !== b.dataset.id); render(); },
@@ -649,7 +701,45 @@ const actions = {
   },
 };
 
+// Importa um backup: só colunas conhecidas, ids novos e referências (filamento/impressora) remapeadas.
+async function importarBackup(file) {
+  if (file.size > 3e6) throw new Error('Arquivo grande demais para um backup (máx. 3 MB).');
+  let b; try { b = JSON.parse(await file.text()); } catch { throw new Error('Arquivo inválido: não é um JSON.'); }
+  if (b?.app !== '028labs-maker' || !Array.isArray(b.materials) || !Array.isArray(b.printers) || !Array.isArray(b.calculations)) throw new Error('Este arquivo não é um backup do 028Labs Maker.');
+  if (!confirm(`Importar ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s)? As configurações atuais serão substituídas.`)) return;
+  const pick = (r, ks) => Object.fromEntries(ks.filter(k => r[k] != null).map(k => [k, r[k]]));
+  const inserir = async (t, rows, ks) => { const map = {}; for (const r of rows) { const n = ok(await sb.from(t).insert(pick(r, ks)).select('id').single()); map[r.id] = n.id; } return map; };
+  const mapM = await inserir('materials', b.materials, ['nome', 'tipo', 'marca', 'peso_rolo', 'preco_rolo']);
+  const mapP = await inserir('printers', b.printers, ['nome', 'potencia', 'valor_aquisicao', 'vida_util', 'manutencao_mensal', 'horas_mes']);
+  if (b.settings && typeof b.settings === 'object' && !Array.isArray(b.settings)) {
+    S.settings = { ...b.settings, compras: (Array.isArray(b.settings.compras) ? b.settings.compras : []).map(k => ({ ...k, materialId: mapM[k.materialId] || k.materialId })) };
+    if (mapP[S.settings.impressoraPadraoId]) S.settings.impressoraPadraoId = mapP[S.settings.impressoraPadraoId];
+    await salvarSettings();
+  }
+  for (const c of b.calculations) {
+    const input = c.input && typeof c.input === 'object' ? { ...c.input } : {};
+    input.impressoraId = mapP[input.impressoraId] || '';
+    input.materiaisItens = (Array.isArray(input.materiaisItens) ? input.materiaisItens : []).map(it => ({ ...it, materialId: mapM[it.materialId] || '' }));
+    ok(await sb.from('calculations').insert({ ...pick(c, ['nome', 'quantidade', 'categoria', 'custo_total', 'preco', 'lucro']), input }));
+  }
+  await carregar(); toast('Backup importado.'); render();
+}
 const forms = {
+  async compra(fd) {
+    const materialId = String(fd.get('materialId') || ''), peso = num(fd.get('peso')), preco = num(fd.get('preco'));
+    if (!S.materials.some(m => m.id === materialId) || !(peso > 0) || !(preco > 0)) return toast('Informe filamento, peso e preço pago.');
+    if (listaCompras().length >= 200) return toast('Limite de 200 compras registradas. Exclua as mais antigas.');
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(fd.get('data')) ? fd.get('data') : hoje();
+    S.settings.compras = [{ id: uid(), materialId, data, fornecedor: String(fd.get('fornecedor') || '').trim().slice(0, 60), peso, preco }, ...listaCompras()]
+      .sort((a, b) => b.data.localeCompare(a.data));
+    await salvarSettings();
+    if (fd.get('atualizar')) {
+      const n = ok(await sb.from('materials').update({ peso_rolo: peso, preco_rolo: preco }).eq('id', materialId).select().single());
+      S.materials = S.materials.map(m => m.id === materialId ? n : m);
+    }
+    toast(fd.get('atualizar') ? 'Compra registrada e preço do filamento atualizado.' : 'Compra registrada.'); render();
+  },
+  async impPadrao(fd) { const id = String(fd.get('impressoraPadraoId') || ''); if (!S.printers.some(i => i.id === id)) return; S.settings.impressoraPadraoId = id; await salvarSettings(); toast('Impressora padrão salva.'); },
   async negocio(fd) { S.settings.negocio = String(fd.get('negocio') || '').trim().slice(0, 80); await salvarSettings(); toast('Nome do negócio salvo.'); },
   async params(fd) {
     const params = {};
@@ -719,7 +809,7 @@ const forms = {
     const message = String(fd.get('message') || '').trim();
     if (message.length < 3) return toast('Escreva sua mensagem.');
     ok(await sb.from('feedback').insert({ kind: fd.get('kind'), message: message.slice(0, 2000), page: S.lastRoute || null }));
-    form.reset(); toast('Obrigado! Feedback enviado.');
+    form.reset(); toast('Obrigado! Feedback enviado.'); S.meusFeedbacks = null; render();
   },
   async 'admin-config'(fd) {
     const max = String(fd.get('max_users') || '').trim();
@@ -741,6 +831,14 @@ view.addEventListener('submit', e => {
   const f = e.target.closest('form[data-form]');
   if (!f) { e.preventDefault(); return; }
   e.preventDefault(); acao(f.querySelector('button[type=submit]'), () => forms[f.dataset.form](new FormData(f), f));
+});
+view.addEventListener('click', e => { // seções recolhíveis: lembra quais o maker fechou
+  const det = e.target.closest('summary')?.parentElement; if (!det?.dataset.sec) return;
+  setTimeout(() => { const f = new Set(fechadas()); det.open ? f.delete(det.dataset.sec) : f.add(det.dataset.sec); try { localStorage.setItem(SEC_KEY, JSON.stringify([...f])); } catch { /* sem armazenamento */ } });
+});
+view.addEventListener('change', e => {
+  const f = e.target.matches('[data-backup]') && e.target.files[0]; if (!f) return;
+  acao(null, () => importarBackup(f)).finally(() => { e.target.value = ''; });
 });
 view.addEventListener('input', e => {
   if (e.target.dataset.hist) { S.hist[e.target.dataset.hist] = e.target.value; const t = document.getElementById('hist-tabela'); t.innerHTML = histTabela(); rotular(t); return; }

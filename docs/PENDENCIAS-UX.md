@@ -13,6 +13,7 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 | A2 ✅ | Revisar paleta e contraste | Ajustar as cores para uma UX mais apropriada (hierarquia dos 3 preços, destaque do preço escolhido, estados de alerta). Conferir contraste AA. |
 | A3 ✅ | Tema escuro | Botão "Tema claro/escuro" no topo, no menu e em Conta; a escolha fica no navegador. Sem escolha, segue o sistema. O PDF sai sempre claro. |
 | A4 ✅ | Cores dos cartões de preço como no original | Redes sociais rosa, preço mínimo verde-azulado, marketplace na cor do canal (Mercado Livre amarelo com texto azul, demais laranja). A cor de cada canal pode ser trocada em Custos e margens → Editar. |
+| A5 ✅ | Seletor de marketplace dentro do cartão de preço | Como no original: o cartão do marketplace tem um menu para alternar entre Shopee, Mercado Livre e canais próprios. |
 
 ## B. Fluxos do original que não foram trazidos
 | # | Fluxo | Original | Maker hoje | Prio | Esf. |
@@ -33,10 +34,10 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 | B14 ✅ | Editor de **faixas de comissão** por canal (de R$, %, taxa fixa) | ✓ | Só canal de faixa única; padrão não editável | P2 | M |
 | B15 ✅ | Tabelas viram **cartões no celular** | ✓ | Tabelas com rolagem lateral | P2 | P |
 | B16 ✅ | Textos de ajuda das Configurações (vitrine ,90, margem × piso, reserva de falhas) e aviso de soma ≥ 100% na própria tela | ✓ | Dicas curtas; aviso só na calculadora | P2 | P |
-| B17 | Seções recolhíveis no orçamento (extras, cliente/frete/desconto) | ✓ | Tudo aberto | P3 | P |
-| B18 | Filamentos: **registro de compras** (fornecedor, data, histórico de preços) | ✓ | Só preço atual | P3 | M |
-| B19 | Impressoras: campo modelo; impressora padrão editável nas Configurações | ✓ | Padrão fixo (Bambu Lab A1) | P3 | P |
-| B20 | Backup: exportar/importar JSON | ✓ | Dados no banco; CSV só do histórico (Pro) | P3 | P |
+| B17 ✅ | Seções recolhíveis no orçamento (extras, cliente/frete/desconto) | ✓ | Tudo aberto | P3 | P |
+| B18 ✅ | Filamentos: **registro de compras** (fornecedor, data, histórico de preços) | ✓ | Só preço atual | P3 | M |
+| B19 ✅ | Impressoras: impressora de referência editável e impressora padrão dos novos orçamentos (campo "modelo" separado não foi criado: o nome já cobre) | ✓ | Padrão fixo (Bambu Lab A1) | P3 | P |
+| B20 ✅ | Backup: exportar/importar JSON | ✓ | Dados no banco; CSV só do histórico (Pro) | P3 | P |
 
 ## C. Lacunas novas do SaaS (não existiam no original)
 | # | Item | Prio | Esf. |
@@ -47,8 +48,8 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 | C4 ✅ | Aviso de **alterações não salvas** ao sair da calculadora | P2 | P |
 | C5 ✅ | Limite do plano atingido: mensagem com caminho claro (ex.: "liberar Pro no beta" → feedback) | P2 | P |
 | C6 ✅ | Sessão expirada / sem internet: aviso fixo e nova tentativa, em vez de só toast | P2 | P |
-| C7 | Página 404 própria e estados de carregamento nas telas | P3 | P |
-| C8 | Feedback: confirmação com histórico do que a pessoa já enviou | P3 | P |
+| C7 ✅ | Página 404 própria e estados de carregamento nas telas | P3 | P |
+| C8 ✅ | Feedback: confirmação com histórico do que a pessoa já enviou | P3 | P |
 
 ## Ordem sugerida
 1. ~~**Pacote P1 rápido** (P): B5, B6, C1, C2~~ ✅ feito em dez/2026.

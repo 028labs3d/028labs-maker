@@ -22,9 +22,10 @@ const UID = '11111111-1111-1111-1111-111111111111';
 const db = {
   profiles: [{ id: UID, email: 'maker@teste.dev', display_name: 'Maker', plan: 'pro', is_beta: true, is_admin: true, status: 'active', onboarded: false, plan_expires_at: null }],
   user_settings: [{ config: {} }],
-  materials: [{ id: 'm1', nome: 'PLA Preto', tipo: 'PLA', marca: '', peso_rolo: 1000, preco_rolo: 120 }],
+  materials: [{ id: 'm1', user_id: UID, nome: 'PLA Preto', tipo: 'PLA', marca: '', peso_rolo: 1000, preco_rolo: 120 }],
   printers: [{ id: 'p1', nome: 'A1', potencia: 95, valor_aquisicao: 3500, vida_util: 8000, manutencao_mensal: 50, horas_mes: 180 }],
   calculations: [],
+  feedback: [{ kind: 'sugestao', message: 'Mensagem antiga minha', created_at: '2026-12-01T00:00:00Z' }],
 };
 const rpc = {
   admin_stats: { usuarios: 1, beta: 1, pro: 1, suspensos: 0, feedbacks: 0, calculos: 0, config: { invite_only: true, max_users: 50 } },
@@ -203,6 +204,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const fundo = sel => page.$eval(sel, e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].join(' '));
   check((await fundo('.cat-social')).startsWith('rgb(184, 51, 106)') && (await fundo('.cat-ecommerce')).startsWith('rgb(194, 65, 12)'), 'P2: cartões coloridos (redes sociais rosa, Shopee laranja)');
   await page.selectOption('#c-canal', 'canal-mercadolivre');
+  check(await page.inputValue('.cat-ecommerce select.cat-select') === 'canal-mercadolivre', 'P3: seletor do cartão mantém o marketplace escolhido');
   check(await fundo('.cat-ecommerce') === 'rgb(255, 230, 0) rgb(45, 50, 119)', 'P2: Mercado Livre amarelo com texto azul-escuro');
   await page.fill('#c-kit', '4'); await page.fill('#c-kits', '3');
   const resK = await page.textContent('#calc-result');
@@ -235,6 +237,37 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const off = await page.isVisible('#net-banner');
   await ctx.setOffline(false); await page.waitForTimeout(100);
   check(off && !(await page.isVisible('#net-banner')), 'P2: aviso fixo de sem internet aparece e some');
+  // P3: seletor de marketplace no cartão, seções recolhíveis, compras, impressora padrão, feedback, backup
+  await page.goto(base + '/app.html#/calc');
+  check(await page.locator('.cat-ecommerce select.cat-select option').count() === 2, 'P3: cartão do marketplace tem seletor (Shopee / Mercado Livre)');
+  await page.selectOption('.cat-ecommerce select.cat-select', 'canal-shopee');
+  check((await page.textContent('.cat-ecommerce')).includes('20,0%'), 'P3: trocar o marketplace no cartão recalcula as taxas');
+  await page.click('details[data-sec=venda] > summary'); await page.waitForTimeout(50);
+  await page.reload(); await page.waitForSelector('#calc-form');
+  check(!(await page.$eval('details[data-sec=venda]', e => e.open)) && await page.$eval('details[data-sec=extras]', e => e.open), 'P3: seção fechada continua fechada depois de recarregar');
+  await page.click('details[data-sec=venda] > summary');
+  await page.goto(base + '/app.html#/materiais');
+  await page.selectOption('#k-mat', 'm1'); await page.fill('#k-forn', 'Loja X'); await page.fill('#k-peso', '1000'); await page.fill('#k-preco', '130');
+  await page.click('[data-form=compra] [type=submit]'); await page.waitForTimeout(300);
+  const st = patches.filter(p => p.table === 'user_settings').pop()?.row.config;
+  const atual = patches.filter(p => p.table === 'materials').pop()?.row;
+  check(st?.compras?.[0]?.fornecedor === 'Loja X' && atual?.preco_rolo === 130 && (await page.textContent('#view')).replace(/\u00a0/g, ' ').includes('R$ 130,00'), 'P3: compra registrada atualiza o preço do filamento');
+  await page.goto(base + '/app.html#/config');
+  check(await page.locator('#p-potenciaPadraoW').count() === 1 && await page.locator('#n-imp').count() === 1, 'P3: impressora de referência e padrão editáveis');
+  await page.goto(base + '/app.html#/feedback'); await page.waitForSelector('text=Mensagem antiga minha');
+  check(true, 'P3: feedback mostra as mensagens já enviadas');
+  await page.goto(base + '/app.html#/conta');
+  const [down] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=backup]')]);
+  const bk = JSON.parse(fs.readFileSync(await down.path(), 'utf8'));
+  check(bk.app === '028labs-maker' && bk.materials.length >= 1 && Array.isArray(bk.calculations) && !JSON.stringify(bk).includes('user_id'), 'P3: backup baixa JSON com os dados e sem user_id');
+  const nAntes = posts.filter(p => p.table === 'materials').length;
+  page.once('dialog', d => d.accept());
+  await page.setInputFiles('#b-arq', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...bk, materials: [{ id: 'velho', nome: 'Importado', tipo: 'PLA', peso_rolo: 1000, preco_rolo: 90, user_id: 'outro' }], printers: [],
+    calculations: [{ nome: 'Calc importado', quantidade: 1, categoria: 'social', custo_total: 1, preco: 2, lucro: 1, user_id: 'outro', input: { materiaisItens: [{ lineId: 'a', materialId: 'velho', peso: 10 }] } }] })) });
+  await page.waitForSelector('text=Backup importado');
+  const imp = posts.filter(p => p.table === 'materials').slice(nAntes)[0]?.row, impCalc = posts.filter(p => p.table === 'calculations').pop()?.row;
+  check(imp?.nome === 'Importado' && !('user_id' in imp) && imp.id !== 'velho' && impCalc?.nome === 'Calc importado' && impCalc.input.materiaisItens[0].materialId === imp.id, 'P3: importar backup insere só colunas conhecidas e remapeia o filamento');
+  db.materials = db.materials.filter(m => m.nome !== 'Importado'); db.calculations = db.calculations.filter(c => c.nome !== 'Calc importado');
   check(erros.length === 0, 'P2: sem erros de console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   db.materials = db.materials.filter(m => m.id !== 'm2');
   await ctx.close();

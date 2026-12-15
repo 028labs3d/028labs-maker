@@ -218,3 +218,15 @@ td.acoes { white-space: nowrap; }
 .site-header .theme-toggle { color: #cfd8e6; font-size: .9rem; padding: 0 8px; }
 .theme-toggle { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; opacity: .85; }
 .theme-toggle:hover { opacity: 1; text-decoration: underline; }
+/* seletor de marketplace dentro do cartão de preço */
+.cat-select { width: auto; max-width: 100%; padding: .2em 1.6em .2em .5em; font-weight: 700; color: var(--txt); background-color: rgba(255,255,255,.15); border: 1px solid currentColor; border-radius: 8px; }
+.cat-select option { color: #1c1b19; background: #fff; }
+.cat-select:focus { outline: 2px solid var(--txt); }
+/* seções recolhíveis */
+details.sec > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; margin: 0; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary::after { content: '▾'; color: var(--muted); transition: transform .15s; }
+details.sec:not([open]) > summary::after { transform: rotate(-90deg); }
+details.sec > summary h3 { margin: 0; }
+details.sec[open] > summary { margin-bottom: 12px; }
+details.sub-sec > summary h3 { font-size: .95rem; }
