@@ -38,7 +38,11 @@ async function supabaseMock(route) {
   const json = (b, s = 200) => route.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
   if (u.pathname.startsWith('/rest/v1/rpc/')) return json(rpc[u.pathname.split('/').pop()] ?? null);
   if (req.method() === 'GET') { const rows = db[table] || []; return json(single ? rows[0] : rows); }
-  if (req.method() === 'POST') { const row = { id: 'c' + posts.length, created_at: new Date().toISOString(), ...JSON.parse(req.postData()) }; posts.push({ table, row }); db[table].unshift(row); return json(single ? row : [row], 201); }
+  if (req.method() === 'POST') {
+    const rows = [].concat(JSON.parse(req.postData())).map(b => ({ id: table[0] + posts.length + Math.random().toString(36).slice(2, 6), created_at: new Date().toISOString(), ...b }));
+    rows.forEach(row => { posts.push({ table, row }); db[table].unshift(row); });
+    return json(single ? rows[0] : rows, 201);
+  }
   if (req.method() === 'PATCH') return json(single ? { ...db[table][0], ...JSON.parse(req.postData()) } : []);
   return json({});
 }
@@ -69,6 +73,10 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
     await page.goto(base + '/' + p);
     check(await page.locator('main h1, form:not(.hidden) h2').first().isVisible(), `[${vp.nome}] ${p} renderiza`);
   }
+  await page.goto(base + '/auth.html?convite=ABC123');
+  check(await page.isVisible('#f-cadastro') && await page.inputValue('#c-convite') === 'ABC123', `[${vp.nome}] link de convite abre o cadastro já preenchido`);
+  await page.click('[data-toggle-senha=c-senha]');
+  check(await page.getAttribute('#c-senha', 'type') === 'text', `[${vp.nome}] botão mostrar senha`);
   // Sem sessão: painel redireciona para login
   await page.goto(base + '/app.html');
   await page.waitForURL(/auth\.html/);
@@ -90,6 +98,10 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   // Calculadora: preenche, confere resultado igual ao motor e salva
   await page.goto(base + '/app.html#/calc');
   await page.click('[data-action=novo]');
+  const postsAntes = posts.length;
+  await page.click('[data-action=salvar-calc]');
+  const errosTxt = await page.textContent('#calc-result [role=alert]');
+  check(/nome/.test(errosTxt) && /filamento/.test(errosTxt) && /tempo/.test(errosTxt) && posts.length === postsAntes, `[${vp.nome}] salvar vazio mostra a lista de erros e não grava`);
   await page.fill('#c-nome', 'Vaso teste');
   await page.fill('#c-qtd', '4');
   await page.fill('[name^=peso-]', '120');
@@ -102,6 +114,17 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(avisoTxt === 'Cálculo salvo.', `[${vp.nome}] calculadora: aviso "${avisoTxt}"`);
   const salvo = posts.filter(p => p.table === 'calculations').pop();
   check(salvo && salvo.row.preco === 71.6 && salvo.row.custo_total === 34.2 && salvo.row.input.nome === 'Vaso teste', `[${vp.nome}] calculadora: salva preço, custo e entrada`);
+  await page.fill('#c-desc', '40');
+  const n = posts.length;
+  await page.click('[data-action=salvar-calc]');
+  await page.waitForTimeout(400); // dá tempo de um salvamento indevido chegar à API
+  const lista = page.locator('#calc-result [role=alert]');
+  check(await lista.count() === 1 && (await lista.textContent()).includes('piso') && posts.length === n, `[${vp.nome}] trava do piso impede salvar com desconto excessivo`);
+  await page.fill('#c-desc', '');
+  check(await lista.count() === 0, `[${vp.nome}] erro some quando corrigido`);
+  await page.fill('#c-nome', 'Rascunho em andamento');
+  await page.reload(); await page.waitForSelector('#c-nome');
+  check(await page.inputValue('#c-nome') === 'Rascunho em andamento', `[${vp.nome}] rascunho sobrevive a recarregar a página`);
   await page.goto(base + '/app.html#/historico');
   check((await page.textContent('#view')).includes('Vaso teste'), `[${vp.nome}] histórico mostra o cálculo salvo`);
   const largApp = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -110,6 +133,24 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.screenshot({ path: `tests/e2e/shot-${vp.nome}.png`, fullPage: false });
 
   check(erros.length === 0, `[${vp.nome}] sem erros de console/CSP${erros.length ? ': ' + erros.join(' | ') : ''}`);
+  await ctx.close();
+}
+{ // Conta nova, vazia: botão "Começar com exemplos"
+  db.materials = []; db.printers = []; db.user_settings = [{ config: {} }];
+  const ctx = await browser.newContext(); const page = await ctx.newPage(); const erros = [];
+  page.on('pageerror', e => erros.push(e.message));
+  await page.route('https://test.supabase.co/**', supabaseMock);
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test';" }));
+  await page.goto(base + '/auth.html');
+  await page.evaluate(uid => localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer',
+    expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
+  await page.goto(base + '/app.html#/calc');
+  await page.click('[data-action=exemplos]');
+  await page.waitForSelector('text=Exemplos criados');
+  const novos = posts.filter(p => p.row.nome && p.row.nome.includes('(exemplo)')).map(p => p.table);
+  check(novos.filter(t => t === 'materials').length === 2 && novos.includes('printers'), 'conta vazia: exemplos criam 2 filamentos e 1 impressora');
+  check((await page.inputValue('#c-imp')) !== '' && (await page.inputValue('select[name^=mat-]')) !== '', 'conta vazia: calculadora já usa os exemplos');
+  check(erros.length === 0, 'conta vazia: sem erros de JS' + (erros.length ? ': ' + erros.join(' | ') : ''));
   await ctx.close();
 }
 await browser.close(); server.close();

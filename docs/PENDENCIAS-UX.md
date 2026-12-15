@@ -20,8 +20,8 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 | B2 | **Status do pedido** (Orçamento → Aprovado → Em produção → Finalizado → Entregue / Cancelado) | ✓ | — | P1 | M |
 | B3 | **Preço travado** ao aprovar + "Destravar e recalcular" | ✓ | Reabrir sempre recalcula com custos atuais | P1 | M |
 | B4 | **Enviar ao cliente**: copiar texto para WhatsApp e gerar PDF (com observações, layout de impressão) | ✓ | — | P1 | M |
-| B5 | **Trava do piso**: bloquear salvar abaixo do piso (opção `impedirPrecoAbaixoMinimo`) + lista de erros ao salvar | ✓ | Só alerta; salva mesmo abaixo do piso e sem tempo/impressora | P1 | P |
-| B6 | **Rascunho autosalvo** (não perde o orçamento ao recarregar/fechar) | ✓ localStorage | Perde ao recarregar | P1 | P |
+| B5 ✅ | **Trava do piso**: bloquear salvar abaixo do piso (opção `impedirPrecoAbaixoMinimo`) + lista de erros ao salvar | ✓ | Só alerta; salva mesmo abaixo do piso e sem tempo/impressora | P1 | P |
+| B6 ✅ | **Rascunho autosalvo** (não perde o orçamento ao recarregar/fechar) | ✓ localStorage | Perde ao recarregar | P1 | P |
 | B7 | **Histórico**: busca (cliente, produto, código), filtro por status, ordenação, **duplicar** | ✓ | Lista simples | P1 | M |
 | B8 | "Como o preço foi calculado": impostos, operação, comissão, taxa fixa, lucro por preço | ✓ (`<details>`) | Só custos; composição do preço ausente | P2 | P |
 | B9 | **Barra fixa no celular** com preço por peça + Salvar | ✓ | Resultado fica no fim da página no celular | P2 | P |
@@ -40,8 +40,8 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 ## C. Lacunas novas do SaaS (não existiam no original)
 | # | Item | Prio | Esf. |
 |---|---|---|---|
-| C1 | **Primeiro uso vazio**: conta nova não tem filamento nem impressora (o original vinha com exemplos — `seedExample`). Criar exemplos editáveis no cadastro ou botão "começar com exemplos". | P1 | P |
-| C2 | Auth: **reenviar e-mail de confirmação**, mostrar/ocultar senha, estado "carregando" nos botões, preencher convite pela URL (`/auth?modo=cadastro&convite=CODIGO`) | P1 | P |
+| C1 ✅ | **Primeiro uso vazio**: conta nova não tem filamento nem impressora (o original vinha com exemplos — `seedExample`). Criar exemplos editáveis no cadastro ou botão "começar com exemplos". | P1 | P |
+| C2 ✅ | Auth: **reenviar e-mail de confirmação**, mostrar/ocultar senha, estado "carregando" nos botões, preencher convite pela URL (`/auth?modo=cadastro&convite=CODIGO`) | P1 | P |
 | C3 | Admin: botão **copiar link de convite** pronto (usa C2) | P2 | P |
 | C4 | Aviso de **alterações não salvas** ao sair da calculadora | P2 | P |
 | C5 | Limite do plano atingido: mensagem com caminho claro (ex.: "liberar Pro no beta" → feedback) | P2 | P |
@@ -50,7 +50,7 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 | C8 | Feedback: confirmação com histórico do que a pessoa já enviou | P3 | P |
 
 ## Ordem sugerida
-1. **Pacote P1 rápido** (P): B5, B6, C1, C2 — destrava o beta sem mexer em layout.
+1. ~~**Pacote P1 rápido** (P): B5, B6, C1, C2~~ ✅ feito em dez/2026.
 2. **Pacote "pedido"** (M): B1, B2, B3, B4, B7 — devolve o fluxo de venda do original. Exige colunas novas em `calculations` (cliente, status, preço travado) → migração `002`.
 3. **Identidade visual** (A1–A3) junto com B8, B9, B15, B16, B17 (todos de layout).
 4. Recursos avançados: B11, B12, B13, B14, depois P3.

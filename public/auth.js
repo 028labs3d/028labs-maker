@@ -3,7 +3,10 @@ import { sb, configured, msgErro } from './sb.js';
 const msg = document.getElementById('msg');
 const show = (text, kind = 'err') => { msg.innerHTML = ''; const d = document.createElement('div'); d.className = `alert ${kind}`; d.textContent = text; msg.appendChild(d); };
 const modos = ['entrar', 'cadastro', 'recuperar', 'nova-senha'];
-let modo = new URLSearchParams(location.search).get('modo');
+const params = new URLSearchParams(location.search);
+let modo = params.get('modo');
+const conviteUrl = (params.get('convite') || '').trim().slice(0, 40); // link de convite: /auth?convite=CODIGO
+if (conviteUrl && !modo) modo = 'cadastro';
 if (!modos.includes(modo)) modo = 'entrar';
 if (/type=recovery/.test(location.hash)) modo = 'nova-senha';
 
@@ -12,6 +15,26 @@ function abrir(m) {
   document.title = { entrar: 'Entrar', cadastro: 'Criar conta', recuperar: 'Recuperar senha', 'nova-senha': 'Nova senha' }[m] + ' — 028Labs Maker';
 }
 abrir(modo);
+if (conviteUrl) document.getElementById('c-convite').value = conviteUrl;
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-toggle-senha]'); if (!b) return;
+  const input = document.getElementById(b.dataset.toggleSenha), mostrar = input.type === 'password';
+  input.type = mostrar ? 'text' : 'password';
+  b.textContent = mostrar ? 'Ocultar senha' : 'Mostrar senha'; b.setAttribute('aria-pressed', String(mostrar));
+});
+
+// Reenvio da confirmação: aparece após o cadastro e quando o login acusa e-mail não confirmado.
+let emailPendente = '';
+const reenviar = document.getElementById('reenviar'), btnReenviar = document.getElementById('btn-reenviar');
+function oferecerReenvio(email) { emailPendente = email; reenviar.classList.remove('hidden'); }
+btnReenviar.addEventListener('click', async () => {
+  btnReenviar.disabled = true;
+  const { error } = await sb.auth.resend({ type: 'signup', email: emailPendente, options: { emailRedirectTo: new URL('app.html', location.href).href } });
+  if (error) { show(msgErro(error)); btnReenviar.disabled = false; return; }
+  show('E-mail reenviado. Confira também a caixa de spam.', 'ok');
+  setTimeout(() => { btnReenviar.disabled = false; }, 60000); // evita estourar o limite de envios do Supabase
+});
 
 if (!configured) show('Plataforma ainda não configurada (config.js).', 'warn');
 else {
@@ -22,16 +45,18 @@ else {
 const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 async function enviar(form, fn) {
-  const btn = form.querySelector('button[type=submit]');
-  btn.disabled = true; msg.innerHTML = '';
-  try { await fn(new FormData(form)); } catch (e) { show(msgErro(e)); } finally { btn.disabled = false; }
+  const btn = form.querySelector('button[type=submit]'), texto = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Aguarde…'; msg.innerHTML = '';
+  try { await fn(new FormData(form)); } catch (e) { show(msgErro(e)); } finally { btn.disabled = false; btn.textContent = texto; }
 }
 const ok = r => { if (r.error) throw r.error; return r.data; };
 
 document.getElementById('f-entrar').addEventListener('submit', e => { e.preventDefault(); enviar(e.target, async fd => {
   const email = String(fd.get('email')).trim(), password = String(fd.get('senha'));
   if (!validEmail(email) || !password) return show('Informe e-mail e senha.');
-  ok(await sb.auth.signInWithPassword({ email, password }));
+  const r = await sb.auth.signInWithPassword({ email, password });
+  if (r.error && /not confirmed/i.test(r.error.message)) oferecerReenvio(email);
+  ok(r);
   location.replace('app.html');
 }); });
 
@@ -48,7 +73,8 @@ document.getElementById('f-cadastro').addEventListener('submit', e => { e.preven
     options: { data: { invite_code: code }, emailRedirectTo: new URL('app.html', location.href).href } }));
   if (data.session) return location.replace('app.html');
   e.target.reset();
-  show('Conta criada! Enviamos um link de confirmação para o seu e-mail.', 'ok');
+  show('Conta criada! Enviamos um link de confirmação para o seu e-mail (veja também o spam).', 'ok');
+  oferecerReenvio(email);
 }); });
 
 document.getElementById('f-recuperar').addEventListener('submit', e => { e.preventDefault(); enviar(e.target, async fd => {

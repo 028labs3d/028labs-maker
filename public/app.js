@@ -62,6 +62,35 @@ function normalizeDraft(d) {
   if (!NOME_CAT[x.categoriaVenda]) x.categoriaVenda = 'social';
   return x;
 }
+// Rascunho local por usuário: o cálculo em andamento sobrevive a recarregar/fechar a aba (apagado ao sair).
+const draftKey = () => 'maker_rascunho_' + S.user.id;
+function guardarRascunho() { try { localStorage.setItem(draftKey(), JSON.stringify({ draft: S.draft, editId: S.editId })); } catch { /* armazenamento cheio/bloqueado: segue sem rascunho */ } }
+function apagarRascunho() { try { localStorage.removeItem(draftKey()); } catch { /* idem */ } }
+function restaurarRascunho() {
+  try {
+    const g = JSON.parse(localStorage.getItem(draftKey()) || 'null');
+    if (g && g.draft) { S.draft = normalizeDraft(g.draft); S.editId = S.calcs.some(c => c.id === g.editId) ? g.editId : null; }
+  } catch { apagarRascunho(); }
+}
+// Tudo que impede salvar, em linguagem do maker (mesmas regras do app original).
+function errosCalc(d, r) {
+  const e = [];
+  if (!d.nome.trim()) e.push('Dê um nome à peça ou pedido.');
+  if (!d.materiaisItens.some(it => it.materialId && it.peso > 0)) e.push('Informe pelo menos um filamento com o peso usado.');
+  if (!(num(d.horas) + num(d.minutos) > 0)) e.push('Informe o tempo de impressão.');
+  if (E.somaPercentuais(cfg(), E.maiorComissaoCanal(canais().find(x => x.id === d.canalVendaId))) >= 1) e.push('Impostos + operação + comissão + margem somam 100% ou mais: ajuste em Custos e margens.');
+  if (cfg().impedirPrecoAbaixoMinimo && r.final.abaixoMinimo) e.push('O preço fica abaixo do piso de segurança: reduza o desconto ou desligue essa trava em Custos e margens.');
+  return e;
+}
+const EXEMPLOS = { // mesmos valores iniciais do app original (seedExample)
+  materials: [{ nome: 'PLA (exemplo)', tipo: 'PLA', marca: 'Genérico', peso_rolo: 1000, preco_rolo: 100 },
+              { nome: 'PETG (exemplo)', tipo: 'PETG', marca: 'Genérico', peso_rolo: 1000, preco_rolo: 120 }],
+  printer: { nome: 'Bambu Lab A1 (exemplo)', potencia: 95, valor_aquisicao: 3500, vida_util: 8000, manutencao_mensal: 50, horas_mes: 180 },
+  extras: [{ id: 'extra-caixa', nome: 'Caixa pequena', valor: 3.5, tipoCobranca: 'unidade' },
+           { id: 'extra-saco', nome: 'Saco plástico', valor: 0.8, tipoCobranca: 'unidade' },
+           { id: 'extra-cartao', nome: 'Cartão de agradecimento', valor: 1.5, tipoCobranca: 'unidade' }],
+};
+const botaoExemplos = () => S.materials.length ? '' : '<button class="btn sm" data-action="exemplos">Começar com exemplos</button>';
 function calcular(d) {
   const p = { ...d, tempoImpressao: num(d.horas) + num(d.minutos) / 60 };
   return E.calcPedidoCore(p, cfg(), null, impE(S.printers.find(i => i.id === d.impressoraId)), extras(), canais(), S.materials.map(matE));
@@ -88,7 +117,8 @@ const views = {
       <li><a href="#/config">Ajuste custos e margens</a>: energia, impostos e a margem que você quer.</li>
       <li>Cadastre seus <a href="#/materiais">filamentos</a> e sua <a href="#/impressoras">impressora</a>.</li>
       <li>Abra a <a href="#/calc">calculadora</a>, informe peso e tempo do fatiador e salve o cálculo.</li></ol>
-      <button class="btn sm" data-action="onboarded">Entendi</button></div>`}
+      <p class="small muted">Prefere começar já calculando? Crie um filamento, uma impressora e embalagens de exemplo e depois troque pelos seus valores.</p>
+      <div class="row">${botaoExemplos()}<button class="btn ghost sm" data-action="onboarded">Entendi</button></div></div>`}
     <div class="stats">
       <div class="stat"><div class="v">${S.calcs.length}${isPro() ? '' : ' / ' + LIM.calculations}</div><div class="l">cálculos salvos</div></div>
       <div class="stat"><div class="v">${S.materials.length}${isPro() ? '' : ' / ' + LIM.materials}</div><div class="l">materiais</div></div>
@@ -106,7 +136,7 @@ const views = {
     const optExt = id => `<option value="">Selecione…</option>` + extras().map(x => `<option value="${esc(x.id)}"${x.id === id ? ' selected' : ''}>${esc(x.nome)} (${fmtR(x.valor)}${x.tipoCobranca === 'fixo' ? ' fixo' : ' / un.'})</option>`).join('');
     return `
     <div class="main-head"><h1>${S.editId ? 'Editar cálculo' : 'Calculadora'}</h1><button class="btn ghost sm" data-action="novo">Novo cálculo</button></div>
-    ${S.materials.length ? '' : alerta('Cadastre pelo menos um filamento em Materiais para calcular o custo do material.', 'warn')}
+    ${S.materials.length ? '' : `<div class="alert warn">Cadastre um filamento em <a href="#/materiais">Materiais</a> ou comece com exemplos editáveis. ${botaoExemplos()}</div>`}
     <form id="calc-form" class="calc-grid" novalidate>
       <div>
         <div class="card"><h3>Peça</h3>
@@ -164,6 +194,7 @@ const views = {
       <div class="grid g3">${PARAMS.map(([k, l, t, h]) => `<div><label for="p-${k}">${esc(l)}${h ? `<span class="hint">${esc(h)}</span>` : ''}</label>
         <input id="p-${k}" name="${k}" type="number" min="0" step="${t === 'pct' ? '0.1' : t === 'brl' ? '0.01' : '1'}" value="${t === 'pct' ? r2((c[k] || 0) * 100) : (c[k] || 0)}" inputmode="decimal"></div>`).join('')}</div>
       <p class="small muted">Campos com % são percentuais (ex.: 40 = 40%).</p>
+      <div class="field"><label><input type="checkbox" name="impedirPrecoAbaixoMinimo"${c.impedirPrecoAbaixoMinimo ? ' checked' : ''}>Não deixar salvar cálculo com preço abaixo do piso de segurança</label></div>
       <div class="row"><button class="btn" type="submit">Salvar parâmetros</button><button type="button" class="btn ghost" data-action="params-reset">Restaurar padrões</button></div></form>
 
     <div class="card"><h3>Canais de venda (marketplaces) ${pro ? '' : '<span class="badge pro">Pro</span>'}</h3>
@@ -262,6 +293,9 @@ function resultado() {
   const d = S.draft, r = calcular(d), c = cfg();
   const soma = E.somaPercentuais(c, E.maiorComissaoCanal(canais().find(x => x.id === d.canalVendaId)));
   const avisos = [];
+  const erros = S.calcErros ? errosCalc(d, r) : [];
+  S.calcErros = erros.length ? erros : null;
+  if (erros.length) avisos.push(`<div class="alert err" role="alert"><b>Para salvar, corrija:</b><ul>${erros.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
   if (soma >= 1) avisos.push(alerta('Impostos + operação + comissão + margem somam 100% ou mais. Ajuste em Custos e margens.'));
   if (!d.materiaisItens.some(it => it.materialId && it.peso > 0)) avisos.push(alerta('Informe filamento e peso para incluir o custo do material.', 'warn'));
   if (!(num(d.horas) + num(d.minutos) > 0)) avisos.push(alerta('Informe o tempo de impressão para incluir energia e máquina.', 'warn'));
@@ -327,6 +361,7 @@ function render() {
   if (!views[S.route]) S.route = 'visao';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + S.route));
   view.innerHTML = views[S.route]();
+  if (S.route === 'calc') guardarRascunho();
 }
 function renderResultado() { const el = document.getElementById('calc-result'); if (el) el.innerHTML = resultado(); }
 
@@ -357,7 +392,17 @@ async function salvarSettings() {
 
 // ---------- ações ----------
 const actions = {
-  async sair() { await sb.auth.signOut(); location.replace('./'); },
+  async sair() { apagarRascunho(); await sb.auth.signOut(); location.replace('./'); },
+  async exemplos() {
+    if (S.materials.length) return;
+    const mats = ok(await sb.from('materials').insert(EXEMPLOS.materials).select());
+    const imps = S.printers.length ? [] : [ok(await sb.from('printers').insert(EXEMPLOS.printer).select().single())];
+    if (!extras().length) { S.settings.extras = EXEMPLOS.extras; await salvarSettings(); }
+    S.materials = mats; S.printers = [...S.printers, ...imps];
+    const d = S.draft;
+    if (d) { d.materiaisItens.forEach(it => { if (!it.materialId) it.materialId = mats[0].id; }); if (!d.impressoraId && S.printers[0]) d.impressoraId = S.printers[0].id; }
+    toast('Exemplos criados. Edite com os seus valores em Materiais e Impressoras.'); render();
+  },
   async onboarded() { ok(await sb.from('profiles').update({ onboarded: true }).eq('id', S.user.id)); S.profile.onboarded = true; render(); },
   novo() { S.draft = emptyDraft(); S.editId = null; if (S.route === 'calc') render(); },
   'add-mat'() { S.draft.materiaisItens.push({ lineId: uid(), materialId: S.materials[0]?.id || '', peso: 0 }); render(); },
@@ -366,7 +411,7 @@ const actions = {
   'rm-ext'(b) { S.draft.extrasItens = S.draft.extrasItens.filter(x => x.lineId !== b.dataset.id); render(); },
   async 'salvar-calc'() {
     const d = S.draft, r = calcular(d);
-    if (!d.nome.trim()) { toast('Dê um nome à peça para salvar.'); document.getElementById('c-nome')?.focus(); return; }
+    if (errosCalc(d, r).length) { S.calcErros = true; renderResultado(); document.querySelector('#calc-result .alert.err')?.scrollIntoView({ block: 'center' }); return; }
     const row = { nome: d.nome.trim(), quantidade: d.quantidade, categoria: r.categoria, custo_total: r2(r.custoTotal), preco: r2(r.final.preco), lucro: r2(r.final.lucro), input: d };
     const saved = ok(S.editId ? await sb.from('calculations').update(row).eq('id', S.editId).select().single()
       : await sb.from('calculations').insert(row).select().single());
@@ -412,6 +457,7 @@ const forms = {
   async params(fd) {
     const params = {};
     PARAMS.forEach(([k, , t]) => { const v = num(fd.get(k)); params[k] = t === 'pct' ? Math.min(v, 95) / 100 : v; });
+    params.impedirPrecoAbaixoMinimo = !!fd.get('impedirPrecoAbaixoMinimo');
     const c = { ...E.DEFAULT_CONFIG, ...params };
     const maior = Math.max(0, ...canais().map(E.maiorComissaoCanal));
     if (E.somaPercentuais(c, maior) >= 1) return toast('Impostos + operação + comissão + margem passam de 100%. Reduza algum percentual.');
@@ -457,7 +503,7 @@ const forms = {
   },
   async excluir(fd) {
     if (fd.get('confirma') !== 'EXCLUIR') return toast('Digite EXCLUIR para confirmar.');
-    ok(await sb.rpc('delete_my_account')); await sb.auth.signOut(); location.replace('./');
+    ok(await sb.rpc('delete_my_account')); apagarRascunho(); await sb.auth.signOut(); location.replace('./');
   },
   async feedback(fd, form) {
     const message = String(fd.get('message') || '').trim();
@@ -488,7 +534,7 @@ view.addEventListener('submit', e => {
 });
 view.addEventListener('input', e => {
   const f = e.target.closest('#calc-form'); if (!f) return;
-  lerFormCalc(f); renderResultado(); // só 'input' (não 'change'): redesenhar no blur engoliria o clique em Salvar
+  lerFormCalc(f); renderResultado(); guardarRascunho(); // só 'input' (não 'change'): redesenhar no blur engoliria o clique em Salvar
 });
 window.addEventListener('hashchange', () => { S.lastRoute = S.route; S.editRow = null; render(); view.focus(); });
 
@@ -506,5 +552,6 @@ window.addEventListener('hashchange', () => { S.lastRoute = S.route; S.editRow =
     return;
   }
   if (S.profile.is_admin) document.getElementById('nav-admin').classList.remove('hidden');
+  restaurarRascunho();
   render();
 })();
