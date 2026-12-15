@@ -2,12 +2,12 @@
 @font-face { font-family: Poppins; font-weight: 600; font-display: swap; src: url(fonts/poppins-latin-600-normal.woff2) format('woff2'); }
 @font-face { font-family: Poppins; font-weight: 700; font-display: swap; src: url(fonts/poppins-latin-700-normal.woff2) format('woff2'); }
 
-:root { color-scheme: light dark;
+:root { color-scheme: light;
   --navy: #0b1f3a; --navy-2: #13294b; --graphite: #2b2f36; --muted: #5d6673;
   --blue: #2563eb; --blue-2: #1d4ed8; --blue-soft: #e8efff;
   --bg: #f5f7fb; --card: #fff; --line: #e3e7ee;
   --ok: #15803d; --ok-soft: #e7f6ec; --warn: #b45309; --warn-soft: #fff4e5; --err: #b91c1c; --err-soft: #fdecec;
-  --head: #0b1f3a; --field: #fff; --price-sel: #0b1f3a;
+  --head: #0b1f3a; --field: #fff;
   --radius: 12px; --shadow: 0 1px 2px rgba(11,31,58,.06), 0 4px 16px rgba(11,31,58,.05);
 }
 * { box-sizing: border-box; }
@@ -76,7 +76,7 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .site-header nav a:not(.btn) { color: #cfd8e6; text-decoration: none; padding: 0 8px; font-size: .9rem; }
 .site-header .btn.ghost, .hero .btn.ghost { color: #fff; border-color: rgba(255,255,255,.3); }
 .site-header .btn.ghost:hover, .hero .btn.ghost:hover { background: rgba(255,255,255,.08); }
-@media (max-width: 720px) { .site-header nav a:not(.btn) { display: none; } }
+@media (max-width: 720px) { .site-header nav a:not(.btn) { display: none; } .site-header .tt-label { display: none; } }
 
 /* landing */
 .hero { background: linear-gradient(180deg, var(--navy) 0%, var(--navy-2) 100%); color: #dfe7f3; padding: 64px 0 72px; }
@@ -135,13 +135,43 @@ summary { cursor: pointer; font-weight: 600; color: var(--head); }
 @media (max-width: 1000px) { .calc-grid { grid-template-columns: 1fr; } }
 .calc-result { position: sticky; top: 16px; }
 .prices { display: grid; gap: 10px; }
-.price-opt { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; font-weight: 400; transition: border-color .15s; }
-.price-opt:hover { border-color: var(--blue); }
-.price-opt input { margin-right: .5em; accent-color: var(--blue); }
-.price-opt .p { font-size: 1.15rem; font-weight: 700; color: var(--muted); }
-.price-opt.sel { border: 2px solid var(--blue); padding: 11px 13px; background: var(--blue-soft); }
-.price-opt.sel .p { font-size: 1.5rem; color: var(--price-sel); }
-.price-opt:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.price-opt { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; font-weight: 400; }
+.price-opt input { margin-right: .5em; accent-color: currentColor; }
+.price-opt .p { font-size: 1.15rem; font-weight: 700; }
+.price-opt.sel .p { font-size: 1.5rem; }
+/* cartões coloridos como no app original: redes sociais, preço mínimo e a cor do marketplace escolhido */
+.price-opt.cat { --cor: #c2410c; --txt: #fff; background: var(--cor); color: var(--txt); border-color: transparent; opacity: .78; transition: opacity .15s, box-shadow .15s; }
+.price-opt.cat b, .price-opt.cat .p, .price-opt.cat .muted { color: var(--txt); }
+.price-opt.cat .muted { opacity: .9; }
+.price-opt.cat:hover { opacity: .92; }
+.price-opt.cat.sel { opacity: 1; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--cor); }
+.price-opt:focus-within { outline: 2px solid var(--blue); outline-offset: 6px; }
+.price-opt.cat-social { --cor: #b8336a; }
+.price-opt.cat-minima { --cor: #1f6f78; }
+.cor-dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: var(--cor, #c2410c); margin-right: .45em; vertical-align: -.05em; }
+.sub-form { border-top: 1px solid var(--line); padding-top: 14px; }
+input[type=color] { padding: 2px; height: 40px; cursor: pointer; }
+details summary { margin-bottom: 6px; }
+.calc-bar { display: none; }
+.net-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 20; background: var(--warn); color: #fff; text-align: center; padding: 8px 14px; font-size: .9rem; font-weight: 600; }
+@media (max-width: 1000px) {
+  .calc-bar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.08); }
+  .calc-bar b { font-size: 1.15rem; color: var(--head); }
+  .main:has(#calc-form) { padding-bottom: 90px; }
+  .toast { bottom: 84px; }
+}
+/* tabelas viram cartões no celular (o título de cada coluna vem de data-label) */
+@media (max-width: 720px) {
+  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+  .table-wrap thead { display: none; }
+  .table-wrap tr { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; margin-bottom: 10px; }
+  .table-wrap td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 5px 0; text-align: right; white-space: normal; }
+  .table-wrap td::before { content: attr(data-label); font-weight: 600; font-size: .78rem; color: var(--muted); text-align: left; }
+  .table-wrap td[data-label=""]::before { content: none; }
+  .table-wrap td.acoes { flex-wrap: wrap; justify-content: flex-end; }
+  #form-faixas td input { max-width: 140px; }
+}
 .line-item { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 8px; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 10px 18px; border-radius: 10px; box-shadow: var(--shadow); z-index: 10; }
 .onboarding ol { margin: 0 0 1em; padding-left: 1.2em; }
@@ -167,23 +197,24 @@ td.acoes { white-space: nowrap; }
   .pdf-foot { font-size: 9pt; color: #555; }
 }
 
-/* tema escuro: segue o sistema do usuário */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --head: #e8eef8; --graphite: #d5dce6; --muted: #9aa6b6; --bg: #0a1220; --card: #111c2e; --field: #0d1726; --line: #23324a;
-    --blue: #4f8bff; --blue-2: #3b7bff; --blue-soft: #16264a; --price-sel: #ffffff;
-    --ok: #4ade80; --ok-soft: #10291b; --warn: #fbbf24; --warn-soft: #2b2110; --err: #f87171; --err-soft: #2e1515;
-    --shadow: 0 1px 2px rgba(0,0,0,.3);
+/* tema escuro: [data-theme=dark] é definido por theme.js (escolha do usuário ou sistema) */
+:root[data-theme=dark] { color-scheme: dark;
+  --head: #e8eef8; --graphite: #d5dce6; --muted: #9aa6b6; --bg: #0a1220; --card: #111c2e; --field: #0d1726; --line: #23324a;
+  --blue: #4f8bff; --blue-2: #3b7bff; --blue-soft: #16264a;
+  --ok: #4ade80; --ok-soft: #10291b; --warn: #fbbf24; --warn-soft: #2b2110; --err: #f87171; --err-soft: #2e1515;
+  --shadow: 0 1px 2px rgba(0,0,0,.3);
   }
-  .btn { background: #2563eb; color: #fff; } /* branco sobre o azul claro do tema escuro não passa em contraste AA */
-  .btn:hover { background: #1d4ed8; }
-  .btn.ghost { background: transparent; color: var(--head); }
-  .btn.ghost:hover { background: var(--blue-soft); }
-  .btn.link { background: none; color: var(--blue); }
-  .sidebar nav a.active { background: #2563eb; }
-  .btn.danger { background: #b91c1c; }
-  .badge.beta { background: #2a1f4d; color: #c4b5fd; }
-  .badge.pro { background: var(--blue); }
-  .sidebar, .site-header { border-right: 1px solid var(--line); }
-  .site-header { border-right: 0; border-bottom: 1px solid var(--line); }
-}
+[data-theme=dark] .btn { background: #2563eb; color: #fff; } /* branco sobre o azul claro do tema escuro não passa em contraste AA */
+[data-theme=dark] .btn:hover { background: #1d4ed8; }
+[data-theme=dark] .btn.ghost { background: transparent; color: var(--head); }
+[data-theme=dark] .btn.ghost:hover { background: var(--blue-soft); }
+[data-theme=dark] .btn.link { background: none; color: var(--blue); }
+[data-theme=dark] .sidebar nav a.active { background: #2563eb; }
+[data-theme=dark] .btn.danger { background: #b91c1c; }
+[data-theme=dark] .badge.beta { background: #2a1f4d; color: #c4b5fd; }
+[data-theme=dark] .badge.pro { background: var(--blue); }
+[data-theme=dark] .sidebar, [data-theme=dark] .site-header { border-right: 1px solid var(--line); }
+[data-theme=dark] .site-header { border-right: 0; border-bottom: 1px solid var(--line); }
+.site-header .theme-toggle { color: #cfd8e6; font-size: .9rem; padding: 0 8px; }
+.theme-toggle { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; opacity: .85; }
+.theme-toggle:hover { opacity: 1; text-decoration: underline; }

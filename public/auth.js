@@ -16,6 +16,7 @@ function abrir(m) {
 }
 abrir(modo);
 if (conviteUrl) document.getElementById('c-convite').value = conviteUrl;
+if (params.get('expirou')) show('Sua sessão expirou. Entre de novo: o orçamento em andamento continua guardado.', 'info');
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-toggle-senha]'); if (!b) return;

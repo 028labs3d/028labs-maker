@@ -12,7 +12,7 @@ export function msgErro(e) {
   const lim = m.match(/LIMITE_PLANO:(\w+):(\d+)/);
   if (lim) {
     const nome = { calculations: 'cálculos salvos', materials: 'materiais', printers: 'impressoras' }[lim[1]] || 'registros';
-    return `Seu plano permite até ${lim[2]} ${nome}. Exclua algum item ou fale com a gente sobre o plano Pro.`;
+    return `Seu plano Free permite até ${lim[2]} ${nome}. Exclua algum item ou peça o acesso Pro do beta em Enviar feedback.`;
   }
   const map = [
     ['LIMITE_FEEDBACK', 'Você já enviou muitas mensagens hoje. Tente de novo amanhã.'],
@@ -29,6 +29,7 @@ export function msgErro(e) {
     ['row-level security', 'Ação não permitida para esta conta.'],
     ['check constraint', 'Algum valor está fora do permitido. Confira os campos.'],
     ['Failed to fetch', 'Sem conexão com o servidor. Verifique sua internet.'],
+    ['JWT expired', 'Sua sessão expirou. Entre de novo.'],
   ];
   const hit = map.find(([k]) => m.toLowerCase().includes(k.toLowerCase()));
   if (hit) return hit[1];

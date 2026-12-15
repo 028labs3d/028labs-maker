@@ -164,12 +164,79 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.click('#hist-tabela [data-action=duplicar]'); await page.waitForSelector('#c-nome');
   check(await page.inputValue('#c-nome') === 'Vaso teste' && await page.inputValue('#c-status') === 'Orçamento' && (await page.textContent('.main-head h1')) === 'Novo orçamento', `[${vp.nome}] duplicar abre cópia como novo orçamento`);
   await page.goto(base + '/app.html#/historico');
+  if (vp.nome === 'celular') check(await page.locator('#hist-tabela td[data-label=Produto]').count() > 0 && !(await page.locator('#hist-tabela thead').isVisible()), '[celular] histórico em cartões (cada célula com o nome da coluna)');
   const largApp = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   check(largApp, `[${vp.nome}] painel sem rolagem horizontal da página`);
   await page.goto(base + '/app.html#/calc');
+  check(await page.locator('.calc-bar').isVisible() === (vp.nome === 'celular'), `[${vp.nome}] barra fixa de preço ${vp.nome === 'celular' ? 'aparece' : 'fica oculta'}`);
   await page.screenshot({ path: `tests/e2e/shot-${vp.nome}.png`, fullPage: false });
 
   check(erros.length === 0, `[${vp.nome}] sem erros de console/CSP${erros.length ? ': ' + erros.join(' | ') : ''}`);
+  await ctx.close();
+}
+{ // Recursos P2: tema, cores por canal, dias, fornadas, kits, composição, faixas, convite, não salvo, sem internet
+  db.materials.push({ id: 'm2', nome: 'Azul', tipo: 'PETG', marca: 'Voolt', peso_rolo: 1000, preco_rolo: 110 });
+  rpc.admin_list_invites = [{ code: 'ABC123', uses_left: 1, grants_beta: true, note: '', created_at: '2026-12-01T00:00:00Z' }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await ctx.newPage(); const erros = [];
+  page.on('pageerror', e => erros.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
+  await page.route('https://test.supabase.co/**', supabaseMock);
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test';" }));
+  await page.goto(base + '/auth.html?expirou=1');
+  check((await page.textContent('#msg')).includes('sessão expirou'), 'P2: login avisa sessão expirada');
+  await page.evaluate(uid => localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer',
+    expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
+  const tema = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await page.goto(base + '/app.html#/conta'); await page.waitForSelector('#view [data-theme-toggle]');
+  const t0 = await tema(); await page.click('#view [data-theme-toggle]'); const t1 = await tema();
+  await page.reload(); await page.waitForSelector('#view [data-theme-toggle]'); const t2 = await tema();
+  check(t0 === 'light' && t1 === 'dark' && t2 === 'dark', `P2: botão de tema alterna e lembra a escolha (${t0}→${t1}→${t2})`);
+  await page.click('#view [data-theme-toggle]');
+  // calculadora
+  await page.goto(base + '/app.html#/calc'); await page.click('[data-action=novo]');
+  check(await page.locator('select[name^=mat-] optgroup[label=PETG]').count() === 1, 'P2: filamentos agrupados por tipo');
+  await page.fill('#c-nome', 'P2'); await page.fill('[name^=peso-]', '120'); await page.fill('#c-h', '24'); await page.fill('#c-mo', '10');
+  const com24h = await page.textContent('#calc-result');
+  await page.fill('#c-h', ''); await page.fill('#c-d', '1');
+  check(await page.textContent('#calc-result') === com24h, 'P2: 1 dia dá o mesmo resultado que 24 horas');
+  const fundo = sel => page.$eval(sel, e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].join(' '));
+  check((await fundo('.cat-social')).startsWith('rgb(184, 51, 106)') && (await fundo('.cat-ecommerce')).startsWith('rgb(194, 65, 12)'), 'P2: cartões coloridos (redes sociais rosa, Shopee laranja)');
+  await page.selectOption('#c-canal', 'canal-mercadolivre');
+  check(await fundo('.cat-ecommerce') === 'rgb(255, 230, 0) rgb(45, 50, 119)', 'P2: Mercado Livre amarelo com texto azul-escuro');
+  await page.fill('#c-kit', '4'); await page.fill('#c-kits', '3');
+  const resK = await page.textContent('#calc-result');
+  check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');
+  await page.click('#det-preco summary'); await page.fill('#c-mo', '12');
+  check(await page.$eval('#det-preco', e => e.open) && (await page.textContent('#det-preco')).includes('Lucro líquido'), 'P2: "como o preço foi calculado" abre e continua aberto ao editar');
+  await page.check('[name=usaLote]'); await page.waitForSelector('#c-cap');
+  await page.fill('#c-qtd', '25'); await page.fill('#c-cap', '10');
+  const resF = await page.textContent('#calc-result');
+  check(resF.includes('Fornada 1') && resF.includes('Fornada 3 (parcial'), 'P2: fornadas sob demanda (2 cheias + 1 parcial)');
+  await page.check('[name=completarFornada]');
+  check((await page.textContent('#calc-result')).includes('Produção real de 30 peças'), 'P2: completar a fornada mostra o excedente');
+  let dialogo = '';
+  page.once('dialog', d => { dialogo = d.message(); d.dismiss(); });
+  await page.click('.main-head [data-action=novo]'); await page.waitForTimeout(150);
+  check(dialogo.includes('não salvas') && await page.inputValue('#c-nome') === 'P2', 'P2: avisa alterações não salvas antes de trocar de orçamento');
+  // configurações: soma, faixas e cor do canal
+  await page.goto(base + '/app.html#/config');
+  check((await page.textContent('#view')).includes('Soma atual'), 'P2: configurações mostram a soma dos percentuais');
+  await page.click('[data-action=editar-canal][data-id=canal-mercadolivre]');
+  await page.fill('[name=com-0]', '10'); await page.fill('[name=cor]', '#00a650');
+  await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
+  const ml = patches.filter(p => p.table === 'user_settings').pop()?.row.config.canais.find(c => c.id === 'canal-mercadolivre');
+  check(ml && ml.faixas[0].comissao === 0.1 && ml.faixas.length === 2 && ml.cor === '#00a650', 'P2: editor de faixas salva comissão e cor do canal');
+  // admin: copiar link de convite
+  await page.goto(base + '/app.html#/admin'); await page.click('[data-action=copiar-convite]'); await page.waitForTimeout(200);
+  check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/auth?convite=ABC123', 'P2: admin copia o link de convite');
+  // sem internet
+  await ctx.setOffline(true); await page.waitForTimeout(100);
+  const off = await page.isVisible('#net-banner');
+  await ctx.setOffline(false); await page.waitForTimeout(100);
+  check(off && !(await page.isVisible('#net-banner')), 'P2: aviso fixo de sem internet aparece e some');
+  check(erros.length === 0, 'P2: sem erros de console' + (erros.length ? ': ' + erros.join(' | ') : ''));
+  db.materials = db.materials.filter(m => m.id !== 'm2');
   await ctx.close();
 }
 { // Conta nova, vazia: botão "Começar com exemplos"

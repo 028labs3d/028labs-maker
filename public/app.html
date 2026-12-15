@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="theme.js"></script>
 </head>
 <body>
 <div class="app">
@@ -23,12 +24,13 @@
       <a href="#/feedback">Enviar feedback</a>
       <a href="#/admin" class="hidden" id="nav-admin">Administração</a>
     </nav>
-    <div class="side-foot"><span id="side-email"></span><br><button class="btn link" data-action="sair">Sair</button></div>
+    <div class="side-foot"><span id="side-email"></span><br><button class="btn link" data-action="sair">Sair</button><br><button type="button" class="theme-toggle mt" data-theme-toggle>Tema</button></div>
   </aside>
   <main class="main" id="view" tabindex="-1"><p class="muted">Carregando…</p></main>
 </div>
 <script src="vendor/supabase-2.120.1.js"></script>
 <script type="module" src="app.js"></script>
+<div id="net-banner" class="net-banner hidden" role="status">Sem conexão com a internet. O orçamento continua guardado no rascunho; salve quando a conexão voltar.</div>
 <div id="print-area" aria-hidden="true"></div>
 </body>
 </html>
