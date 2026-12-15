@@ -14,8 +14,8 @@ Nenhum serviço pede cartão. Não use trials que viram cobrança.
 7. **Project Settings → API**: copie a *Project URL* e a *anon/publishable key* para `public/config.js`. **Nunca** use a `service_role` key no site.
 
 ## 2. Cloudflare Pages (hospedagem)
-1. Pages → *Connect to Git* → repositório `028labs-maker`.
-2. Build command: *(vazio)* · Build output directory: `public`.
+1. Workers & Pages → *Create* → importar o repositório `028labs-maker` (o `wrangler.jsonc` publica só `public/`).
+2. Build command: *(vazio)* · Deploy command: `npx wrangler deploy` (padrão). No fluxo antigo de Pages: output directory `public`.
 3. HTTPS e os cabeçalhos de segurança (`public/_headers`: CSP, HSTS, anti-iframe) são aplicados automaticamente.
 
 ## 3. Opcional
