@@ -1,0 +1,43 @@
+// Cliente Supabase compartilhado + utilidades de interface.
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+export const configured = !SUPABASE_URL.includes('SEU-PROJETO') && !SUPABASE_ANON_KEY.includes('SUA-ANON');
+export const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Traduz erros do Supabase/banco em mensagens que o maker entende (sem expor detalhes internos).
+export function msgErro(e) {
+  const m = String((e && (e.message || e.error_description)) || e || '');
+  const lim = m.match(/LIMITE_PLANO:(\w+):(\d+)/);
+  if (lim) {
+    const nome = { calculations: 'cálculos salvos', materials: 'materiais', printers: 'impressoras' }[lim[1]] || 'registros';
+    return `Seu plano permite até ${lim[2]} ${nome}. Exclua algum item ou fale com a gente sobre o plano Pro.`;
+  }
+  const map = [
+    ['LIMITE_FEEDBACK', 'Você já enviou muitas mensagens hoje. Tente de novo amanhã.'],
+    ['CONVITE_INVALIDO', 'Código de convite inválido ou já utilizado.'],
+    ['BETA_LOTADO', 'As vagas do beta estão preenchidas no momento.'],
+    ['Database error saving new user', 'Não foi possível criar a conta: confira o código de convite.'],
+    ['Invalid login credentials', 'E-mail ou senha incorretos.'],
+    ['Email not confirmed', 'Confirme seu e-mail pelo link que enviamos antes de entrar.'],
+    ['User already registered', 'Já existe uma conta com este e-mail. Tente entrar ou recuperar a senha.'],
+    ['Password should be', 'A senha precisa ter pelo menos 8 caracteres.'],
+    ['rate limit', 'Muitas tentativas seguidas. Aguarde alguns minutos.'],
+    ['NAO_AUTORIZADO', 'Você não tem permissão para esta ação.'],
+    ['NAO_PODE_SUSPENDER', 'Você não pode suspender a própria conta.'],
+    ['row-level security', 'Ação não permitida para esta conta.'],
+    ['check constraint', 'Algum valor está fora do permitido. Confira os campos.'],
+    ['Failed to fetch', 'Sem conexão com o servidor. Verifique sua internet.'],
+  ];
+  const hit = map.find(([k]) => m.toLowerCase().includes(k.toLowerCase()));
+  if (hit) return hit[1];
+  console.warn('erro não mapeado:', m.slice(0, 200));
+  return 'Algo deu errado. Tente novamente em instantes.';
+}
+
+export function toast(text) {
+  const el = document.createElement('div');
+  el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = text;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2600);
+}

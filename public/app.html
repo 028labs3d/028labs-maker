@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel — 028Labs Maker</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="logo" href="#/visao"><span class="logo-mark">028</span>028Labs <small>Maker</small></a>
+    <nav id="nav" aria-label="Menu principal">
+      <a href="#/visao">Visão geral</a>
+      <a href="#/calc">Calculadora</a>
+      <a href="#/historico">Histórico</a>
+      <a href="#/materiais">Materiais</a>
+      <a href="#/impressoras">Impressoras</a>
+      <a href="#/config">Custos e margens</a>
+      <a href="#/conta">Conta e plano</a>
+      <a href="#/feedback">Enviar feedback</a>
+      <a href="#/admin" class="hidden" id="nav-admin">Administração</a>
+    </nav>
+    <div class="side-foot"><span id="side-email"></span><br><button class="btn link" data-action="sair">Sair</button></div>
+  </aside>
+  <main class="main" id="view" tabindex="-1"><p class="muted">Carregando…</p></main>
+</div>
+<script src="vendor/supabase-2.120.1.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

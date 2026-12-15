@@ -1,0 +1,510 @@
+// Painel do 028Labs Maker. Toda autorização real está no banco (RLS + funções); aqui é só interface.
+import { sb, configured, esc, msgErro, toast } from './sb.js';
+import * as E from './engine.js';
+const { fmtR, fmtP } = E;
+
+const S = { user: null, profile: null, settings: {}, materials: [], printers: [], calcs: [], draft: null, editId: null, editRow: null, admin: null, route: 'visao' };
+const view = document.getElementById('view');
+const LIM = { calculations: 10, materials: 3, printers: 1 };   // espelho dos limites do banco (só para exibição)
+const NOME_CAT = { social: 'Redes sociais', minima: 'Preço mínimo', ecommerce: 'Marketplace' };
+const DEFAULT_CANAIS = [
+  { id: 'canal-shopee', nome: 'Shopee', comissao: 0.20, faixas: E.FAIXAS_SHOPEE_2026 },
+  { id: 'canal-mercadolivre', nome: 'Mercado Livre', comissao: 0.16, faixas: E.faixasMercadoLivre(0.16) },
+];
+// [chave, rótulo, tipo, dica] — tipo: pct (mostrado em %), brl, num
+const PARAMS = [
+  ['precoKWh', 'Energia (R$ por kWh)', 'brl', 'Total da conta de luz ÷ kWh consumidos.'],
+  ['custosIndiretosHora', 'Custos indiretos (R$ por hora de impressão)', 'brl', 'Internet, software, aluguel… ÷ horas produtivas do mês.'],
+  ['maoObraPadrao', 'Mão de obra padrão por cálculo (R$)', 'brl', 'Preenche novos cálculos; ajuste em cada um.'],
+  ['percPerdas', 'Perda de material', 'pct', 'Purga, suportes, brim e sobras.'],
+  ['percFalha', 'Reserva para falhas', 'pct', 'Reimpressões. Incide só sobre custos produtivos.'],
+  ['percImpostos', 'Impostos', 'pct', 'Sobre o preço de venda (ex.: DAS do MEI/Simples).'],
+  ['percOperacional', 'Operação', 'pct', 'Parte do preço para fatiar, acabar, embalar e atender.'],
+  ['percMargem', 'Margem desejada — vendas diretas', 'pct', 'Lucro líquido em redes sociais e WhatsApp.'],
+  ['percMargemMinima', 'Margem mínima — vendas diretas', 'pct', 'Define o piso de segurança.'],
+  ['percMargemMarketplace', 'Margem desejada — marketplace', 'pct', ''],
+  ['percMargemMinimaMarketplace', 'Margem mínima — marketplace', 'pct', ''],
+  ['descMinima', 'Desconto do preço mínimo', 'pct', 'Para clientes frequentes e negociação.'],
+  ['descAtacado', 'Desconto de atacado', 'pct', 'Aplicado nas vendas diretas a partir da quantidade abaixo.'],
+  ['atacadoQtdMin', 'Atacado a partir de (peças)', 'num', '0 desliga o atacado.'],
+];
+
+// ---------- utilidades ----------
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; };
+const r2 = v => Math.round(v * 100) / 100;
+const uid = () => Math.random().toString(36).slice(2, 10);
+const fmtData = iso => new Date(iso).toLocaleDateString('pt-BR');
+const isPro = () => S.profile.plan === 'pro' && (!S.profile.plan_expires_at || new Date(S.profile.plan_expires_at) > new Date());
+const ok = r => { if (r.error) throw r.error; return r.data; };
+const cfg = () => ({ ...E.DEFAULT_CONFIG, ...(S.settings.params || {}) });
+const canais = () => Array.isArray(S.settings.canais) ? S.settings.canais : DEFAULT_CANAIS;
+const extras = () => Array.isArray(S.settings.extras) ? S.settings.extras : [];
+const matE = m => ({ id: m.id, nome: m.nome, tipo: m.tipo, pesoRolo: +m.peso_rolo, precoRolo: +m.preco_rolo });
+const impE = i => i && ({ id: i.id, nome: i.nome, potencia: +i.potencia, valorAquisicao: +i.valor_aquisicao, vidaUtil: +i.vida_util, manutencaoMensal: +i.manutencao_mensal, horasMes: +i.horas_mes });
+const alerta = (t, k = 'err') => `<div class="alert ${k}">${esc(t)}</div>`;
+const planBadge = () => `${isPro() ? '<span class="badge pro">Pro</span>' : '<span class="badge">Free</span>'}${S.profile.is_beta ? ' <span class="badge beta">Beta</span>' : ''}`;
+async function acao(btn, fn) {
+  if (btn) btn.disabled = true;
+  try { await fn(); } catch (e) { toast(msgErro(e)); } finally { if (btn && btn.isConnected) btn.disabled = false; }
+}
+
+// ---------- rascunho do cálculo ----------
+function emptyDraft() {
+  return { nome: '', quantidade: 1, materiaisItens: [{ lineId: uid(), materialId: S.materials[0]?.id || '', peso: 0 }],
+    impressoraId: S.printers[0]?.id || '', horas: 0, minutos: 0, maoObraValor: cfg().maoObraPadrao || 0, extrasItens: [],
+    canalVendaId: canais()[0]?.id || '', categoriaVenda: 'social', descontoComercial: 0, freteCliente: 0, acrescimoPeca: 0 };
+}
+function normalizeDraft(d) {
+  const base = emptyDraft();
+  const x = { ...base, ...(d && typeof d === 'object' ? d : {}) };
+  x.materiaisItens = Array.isArray(x.materiaisItens) ? x.materiaisItens : base.materiaisItens;
+  x.extrasItens = Array.isArray(x.extrasItens) ? x.extrasItens : [];
+  if (!NOME_CAT[x.categoriaVenda]) x.categoriaVenda = 'social';
+  return x;
+}
+function calcular(d) {
+  const p = { ...d, tempoImpressao: num(d.horas) + num(d.minutos) / 60 };
+  return E.calcPedidoCore(p, cfg(), null, impE(S.printers.find(i => i.id === d.impressoraId)), extras(), canais(), S.materials.map(matE));
+}
+function lerFormCalc(form) {
+  const fd = new FormData(form), d = S.draft;
+  d.nome = String(fd.get('nome') || '').slice(0, 120);
+  d.quantidade = Math.max(1, Math.floor(num(fd.get('quantidade'))) || 1);
+  ['horas', 'minutos', 'maoObraValor', 'descontoComercial', 'freteCliente', 'acrescimoPeca'].forEach(k => { d[k] = num(fd.get(k)); });
+  d.impressoraId = String(fd.get('impressoraId') || '');
+  d.canalVendaId = String(fd.get('canalVendaId') || '');
+  d.categoriaVenda = String(fd.get('categoriaVenda') || d.categoriaVenda);
+  d.materiaisItens.forEach(it => { it.materialId = String(fd.get('mat-' + it.lineId) || ''); it.peso = num(fd.get('peso-' + it.lineId)); });
+  d.extrasItens.forEach(it => { it.extraId = String(fd.get('extra-' + it.lineId) || ''); it.quantidade = num(fd.get('eqtd-' + it.lineId)); });
+}
+
+// ---------- views ----------
+const views = {
+  visao() {
+    const ult = S.calcs.slice(0, 5);
+    return `
+    <div class="main-head"><h1>Olá${S.profile.display_name ? ', ' + esc(S.profile.display_name) : ''}!</h1><div>${planBadge()}</div></div>
+    ${S.profile.onboarded ? '' : `<div class="card onboarding"><h3>Primeiros passos</h3><ol>
+      <li><a href="#/config">Ajuste custos e margens</a>: energia, impostos e a margem que você quer.</li>
+      <li>Cadastre seus <a href="#/materiais">filamentos</a> e sua <a href="#/impressoras">impressora</a>.</li>
+      <li>Abra a <a href="#/calc">calculadora</a>, informe peso e tempo do fatiador e salve o cálculo.</li></ol>
+      <button class="btn sm" data-action="onboarded">Entendi</button></div>`}
+    <div class="stats">
+      <div class="stat"><div class="v">${S.calcs.length}${isPro() ? '' : ' / ' + LIM.calculations}</div><div class="l">cálculos salvos</div></div>
+      <div class="stat"><div class="v">${S.materials.length}${isPro() ? '' : ' / ' + LIM.materials}</div><div class="l">materiais</div></div>
+      <div class="stat"><div class="v">${S.printers.length}${isPro() ? '' : ' / ' + LIM.printers}</div><div class="l">impressoras</div></div>
+      <div class="stat"><div class="v">${fmtP(cfg().percMargem)}</div><div class="l">margem padrão</div></div>
+    </div>
+    <div class="card"><div class="main-head"><h3>Últimos cálculos</h3><a class="btn sm" href="#/calc" data-action="novo">Novo cálculo</a></div>
+      ${ult.length ? tabelaCalcs(ult, false) : '<p class="muted">Nenhum cálculo salvo ainda.</p>'}</div>`;
+  },
+
+  calc() {
+    if (!S.draft) S.draft = emptyDraft();
+    const d = S.draft;
+    const optMat = id => `<option value="">Selecione…</option>` + S.materials.map(m => `<option value="${esc(m.id)}"${m.id === id ? ' selected' : ''}>${esc(m.nome)}${m.tipo ? ' · ' + esc(m.tipo) : ''}</option>`).join('');
+    const optExt = id => `<option value="">Selecione…</option>` + extras().map(x => `<option value="${esc(x.id)}"${x.id === id ? ' selected' : ''}>${esc(x.nome)} (${fmtR(x.valor)}${x.tipoCobranca === 'fixo' ? ' fixo' : ' / un.'})</option>`).join('');
+    return `
+    <div class="main-head"><h1>${S.editId ? 'Editar cálculo' : 'Calculadora'}</h1><button class="btn ghost sm" data-action="novo">Novo cálculo</button></div>
+    ${S.materials.length ? '' : alerta('Cadastre pelo menos um filamento em Materiais para calcular o custo do material.', 'warn')}
+    <form id="calc-form" class="calc-grid" novalidate>
+      <div>
+        <div class="card"><h3>Peça</h3>
+          <div class="grid g2">
+            <div><label for="c-nome">Nome da peça ou pedido</label><input id="c-nome" name="nome" maxlength="120" value="${esc(d.nome)}" placeholder="Ex.: Vaso geométrico M"></div>
+            <div><label for="c-qtd">Quantidade de peças</label><input id="c-qtd" name="quantidade" type="number" min="1" step="1" value="${d.quantidade}" inputmode="numeric"></div>
+          </div></div>
+        <div class="card"><h3>Material</h3><p class="small muted">Peso total gasto no pedido inteiro, como o fatiador mostra (não multiplique pela quantidade).</p>
+          ${d.materiaisItens.map(it => `<div class="line-item">
+            <select name="mat-${esc(it.lineId)}" aria-label="Filamento">${optMat(it.materialId)}</select>
+            <input name="peso-${esc(it.lineId)}" type="number" min="0" step="0.1" value="${it.peso || ''}" placeholder="gramas" aria-label="Peso em gramas" inputmode="decimal">
+            <button type="button" class="btn ghost sm" data-action="rm-mat" data-id="${esc(it.lineId)}" aria-label="Remover filamento">✕</button></div>`).join('')}
+          <button type="button" class="btn ghost sm" data-action="add-mat">+ Filamento</button></div>
+        <div class="card"><h3>Impressão</h3>
+          <div class="grid g3">
+            <div><label for="c-imp">Impressora</label><select id="c-imp" name="impressoraId"><option value="">Referência (Bambu Lab A1)</option>${S.printers.map(i => `<option value="${esc(i.id)}"${i.id === d.impressoraId ? ' selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></div>
+            <div><label for="c-h">Tempo — horas</label><input id="c-h" name="horas" type="number" min="0" step="1" value="${d.horas || ''}" inputmode="numeric"></div>
+            <div><label for="c-m">Minutos</label><input id="c-m" name="minutos" type="number" min="0" max="59" step="1" value="${d.minutos || ''}" inputmode="numeric"></div>
+          </div></div>
+        <div class="card"><h3>Mão de obra e extras</h3>
+          <div class="field"><label for="c-mo">Mão de obra deste pedido (R$) <span class="hint">Pós-processamento, pintura, montagem. Opcional: a taxa de operação já cobre o trabalho básico.</span></label><input id="c-mo" name="maoObraValor" type="number" min="0" step="0.01" value="${d.maoObraValor || ''}" inputmode="decimal"></div>
+          ${extras().length ? d.extrasItens.map(it => `<div class="line-item">
+            <select name="extra-${esc(it.lineId)}" aria-label="Embalagem ou adicional">${optExt(it.extraId)}</select>
+            <input name="eqtd-${esc(it.lineId)}" type="number" min="0" step="1" value="${it.quantidade || ''}" aria-label="Quantidade" inputmode="numeric">
+            <button type="button" class="btn ghost sm" data-action="rm-ext" data-id="${esc(it.lineId)}" aria-label="Remover">✕</button></div>`).join('') + '<button type="button" class="btn ghost sm" data-action="add-ext">+ Embalagem / adicional</button>'
+            : '<p class="small muted">Embalagens e adicionais podem ser cadastrados em <a href="#/config">Custos e margens</a>.</p>'}
+        </div>
+        <div class="card"><h3>Venda</h3>
+          <div class="grid g2">
+            <div><label for="c-canal">Marketplace de referência</label><select id="c-canal" name="canalVendaId">${canais().map(c => `<option value="${esc(c.id)}"${c.id === d.canalVendaId ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+            <div><label for="c-acr">Acréscimo de mercado (R$ por peça) <span class="hint">Quando o mercado paga mais que o calculado.</span></label><input id="c-acr" name="acrescimoPeca" type="number" min="0" step="0.01" value="${d.acrescimoPeca || ''}" inputmode="decimal"></div>
+            <div><label for="c-desc">Desconto neste pedido (R$)</label><input id="c-desc" name="descontoComercial" type="number" min="0" step="0.01" value="${d.descontoComercial || ''}" inputmode="decimal"></div>
+            <div><label for="c-frete">Frete cobrado do cliente (R$) <span class="hint">Só vendas diretas.</span></label><input id="c-frete" name="freteCliente" type="number" min="0" step="0.01" value="${d.freteCliente || ''}" inputmode="decimal"></div>
+          </div></div>
+      </div>
+      <div class="calc-result"><div class="card" id="calc-result" aria-live="polite">${resultado()}</div></div>
+    </form>`;
+  },
+
+  historico() {
+    return `<div class="main-head"><h1>Histórico</h1>
+      <div class="row"><button class="btn ghost sm" data-action="csv">Exportar CSV${isPro() ? '' : ' (Pro)'}</button><a class="btn sm" href="#/calc" data-action="novo">Novo cálculo</a></div></div>
+      ${isPro() ? '' : alerta(`Plano Free: até ${LIM.calculations} cálculos salvos (${S.calcs.length} usados).`, 'info')}
+      <div class="card">${S.calcs.length ? tabelaCalcs(S.calcs, true) : '<p class="muted">Nenhum cálculo salvo ainda.</p>'}
+      <p class="small muted">Ao abrir um cálculo, os preços são recalculados com seus custos atuais; a tabela mostra os valores do momento em que foi salvo.</p></div>`;
+  },
+
+  materiais: () => crudView('materials'),
+  impressoras: () => crudView('printers'),
+
+  config() {
+    const c = cfg(), pro = isPro();
+    return `<div class="main-head"><h1>Custos e margens</h1></div>
+    <form data-form="params" class="card" novalidate><h3>Parâmetros de custo e preço</h3>
+      <div class="grid g3">${PARAMS.map(([k, l, t, h]) => `<div><label for="p-${k}">${esc(l)}${h ? `<span class="hint">${esc(h)}</span>` : ''}</label>
+        <input id="p-${k}" name="${k}" type="number" min="0" step="${t === 'pct' ? '0.1' : t === 'brl' ? '0.01' : '1'}" value="${t === 'pct' ? r2((c[k] || 0) * 100) : (c[k] || 0)}" inputmode="decimal"></div>`).join('')}</div>
+      <p class="small muted">Campos com % são percentuais (ex.: 40 = 40%).</p>
+      <div class="row"><button class="btn" type="submit">Salvar parâmetros</button><button type="button" class="btn ghost" data-action="params-reset">Restaurar padrões</button></div></form>
+
+    <div class="card"><h3>Canais de venda (marketplaces) ${pro ? '' : '<span class="badge pro">Pro</span>'}</h3>
+      <div class="table-wrap"><table><thead><tr><th>Canal</th><th>Comissão por faixa de preço do anúncio</th><th></th></tr></thead><tbody>
+      ${canais().map(ch => `<tr><td>${esc(ch.nome)}</td><td class="small">${E.faixasDoCanal(ch).map(f => `a partir de ${fmtR(f.de)}: ${esc(E.descreverFaixa(f))}`).join('<br>')}</td>
+        <td class="num">${pro ? `<button class="btn ghost sm" data-action="rm-canal" data-id="${esc(ch.id)}">Remover</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${pro ? `<form data-form="canal" class="row" novalidate>
+        <div><label for="ch-nome">Novo canal</label><input id="ch-nome" name="nome" maxlength="40" required></div>
+        <div><label for="ch-com">Comissão (%)</label><input id="ch-com" name="comissao" type="number" min="0" max="90" step="0.1" inputmode="decimal"></div>
+        <div><label for="ch-taxa">Taxa fixa por venda (R$)</label><input id="ch-taxa" name="taxaFixa" type="number" min="0" step="0.01" inputmode="decimal"></div>
+        <button class="btn" type="submit">Adicionar</button></form>
+        <p class="small"><button class="btn link" data-action="canais-reset">Restaurar Shopee e Mercado Livre padrão</button></p>`
+        : '<p class="small muted">Tabelas de referência 2026. Canais personalizados fazem parte do plano Pro.</p>'}
+    </div>
+
+    <div class="card"><h3>Embalagens e adicionais ${pro ? '' : '<span class="badge pro">Pro</span>'}</h3>
+      ${extras().length ? `<div class="table-wrap"><table><thead><tr><th>Item</th><th class="num">Valor</th><th>Cobrança</th><th></th></tr></thead><tbody>
+        ${extras().map(x => `<tr><td>${esc(x.nome)}</td><td class="num">${fmtR(x.valor)}</td><td>${x.tipoCobranca === 'fixo' ? 'Fixo por pedido' : 'Por unidade'}</td>
+        <td class="num"><button class="btn ghost sm" data-action="rm-extra" data-id="${esc(x.id)}">Remover</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum item cadastrado.</p>'}
+      ${pro ? `<form data-form="extra" class="row" novalidate>
+        <div><label for="x-nome">Item</label><input id="x-nome" name="nome" maxlength="60" required placeholder="Caixa kraft P"></div>
+        <div><label for="x-valor">Valor (R$)</label><input id="x-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal"></div>
+        <div><label for="x-tipo">Cobrança</label><select id="x-tipo" name="tipoCobranca"><option value="unidade">Por unidade</option><option value="fixo">Fixo por pedido</option></select></div>
+        <button class="btn" type="submit">Adicionar</button></form>` : '<p class="small muted">Disponível no plano Pro.</p>'}
+    </div>`;
+  },
+
+  conta() {
+    const p = S.profile;
+    return `<div class="main-head"><h1>Conta e plano</h1></div>
+    <div class="card"><h3>Plano atual: ${planBadge()}</h3>
+      ${isPro() ? `<p>Você tem acesso a todos os recursos Pro${p.plan_expires_at ? ` até ${fmtData(p.plan_expires_at)}` : ''}.${p.is_beta ? ' Obrigado por testar o beta!' : ''}</p>`
+        : `<p>Plano Free: até ${LIM.calculations} cálculos salvos, ${LIM.materials} materiais e ${LIM.printers} impressora. Assinaturas Pro estarão disponíveis em breve.</p>`}</div>
+    <form data-form="perfil" class="card" novalidate><h3>Dados</h3>
+      <div class="grid g2"><div><label>E-mail</label><input value="${esc(S.user.email)}" disabled></div>
+      <div><label for="a-nome">Como quer ser chamado(a)</label><input id="a-nome" name="display_name" maxlength="80" value="${esc(p.display_name || '')}"></div></div>
+      <button class="btn" type="submit">Salvar</button></form>
+    <form data-form="senha" class="card" novalidate><h3>Alterar senha</h3>
+      <div class="row"><div><label for="a-senha">Nova senha <span class="hint">Mínimo de 8 caracteres.</span></label><input id="a-senha" name="senha" type="password" minlength="8" autocomplete="new-password"></div>
+      <button class="btn" type="submit">Alterar senha</button></div></form>
+    <div class="card"><h3>Sair ou excluir conta</h3>
+      <p><button class="btn ghost" data-action="sair">Sair</button></p>
+      <form data-form="excluir" class="row" novalidate><div><label for="a-del">Para excluir sua conta e todos os dados, digite EXCLUIR</label><input id="a-del" name="confirma" autocomplete="off"></div>
+      <button class="btn danger" type="submit">Excluir conta</button></form></div>`;
+  },
+
+  feedback() {
+    return `<div class="main-head"><h1>Enviar feedback</h1></div>
+    <form data-form="feedback" class="card" novalidate>
+      <p class="muted">Encontrou um problema ou tem uma ideia? Conte pra gente. Lemos todas as mensagens.</p>
+      <div class="field"><label for="f-kind">Tipo</label><select id="f-kind" name="kind"><option value="sugestao">Sugestão</option><option value="problema">Problema</option><option value="outro">Outro</option></select></div>
+      <div class="field"><label for="f-msg">Mensagem</label><textarea id="f-msg" name="message" maxlength="2000" required></textarea></div>
+      <button class="btn" type="submit">Enviar</button></form>`;
+  },
+
+  admin() {
+    if (!S.profile.is_admin) return alerta('Acesso restrito.');
+    if (!S.admin) { carregarAdmin(); return '<p class="muted">Carregando…</p>'; }
+    const { stats: st, users, invites, feedback } = S.admin;
+    return `<div class="main-head"><h1>Administração</h1><button class="btn ghost sm" data-action="admin-reload">Atualizar</button></div>
+    <div class="stats">${[['usuarios', 'usuários'], ['beta', 'beta testers'], ['pro', 'com Pro'], ['suspensos', 'suspensos'], ['calculos', 'cálculos'], ['feedbacks', 'feedbacks']]
+      .map(([k, l]) => `<div class="stat"><div class="v">${Number(st[k]) || 0}</div><div class="l">${l}</div></div>`).join('')}</div>
+    <form data-form="admin-config" class="card row" novalidate>
+      <div><label><input type="checkbox" name="invite_only"${st.config.invite_only ? ' checked' : ''}>Cadastro só com convite</label></div>
+      <div><label for="ad-max">Limite de usuários <span class="hint">Vazio = sem limite.</span></label><input id="ad-max" name="max_users" type="number" min="0" step="1" value="${st.config.max_users ?? ''}"></div>
+      <button class="btn" type="submit">Salvar</button></form>
+    <div class="card"><h3>Convites</h3>
+      <form data-form="admin-invite" class="row" novalidate>
+        <div><label for="ad-uses">Usos</label><input id="ad-uses" name="uses" type="number" min="1" max="1000" value="1"></div>
+        <div><label for="ad-note">Observação</label><input id="ad-note" name="note" maxlength="200" placeholder="Para quem é"></div>
+        <div><label><input type="checkbox" name="beta" checked>Beta (Pro grátis)</label></div>
+        <button class="btn" type="submit">Gerar convite</button></form>
+      <div class="table-wrap"><table><thead><tr><th>Código</th><th class="num">Usos restantes</th><th>Beta</th><th>Observação</th><th>Criado</th></tr></thead><tbody>
+      ${invites.map(i => `<tr><td><code>${esc(i.code)}</code></td><td class="num">${i.uses_left}</td><td>${i.grants_beta ? 'sim' : 'não'}</td><td>${esc(i.note || '')}</td><td>${fmtData(i.created_at)}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>Usuários</h3><div class="table-wrap"><table><thead><tr><th>E-mail</th><th>Desde</th><th class="num">Cálculos</th><th>Plano</th><th>Pro até</th><th>Beta</th><th>Status</th><th></th></tr></thead><tbody>
+      ${users.map(u => `<tr data-user="${esc(u.id)}"><td>${esc(u.email)}${u.is_admin ? ' <span class="badge">admin</span>' : ''}</td><td>${fmtData(u.created_at)}</td><td class="num">${u.calculos}</td>
+        <td><select name="plan" aria-label="Plano"><option value="free"${u.plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${u.plan === 'pro' ? ' selected' : ''}>Pro</option></select></td>
+        <td><input name="expires" type="date" aria-label="Pro até" value="${u.plan_expires_at ? u.plan_expires_at.slice(0, 10) : ''}"></td>
+        <td><input name="beta" type="checkbox" aria-label="Beta"${u.is_beta ? ' checked' : ''}></td>
+        <td><select name="status" aria-label="Status"><option value="active"${u.status === 'active' ? ' selected' : ''}>Ativo</option><option value="suspended"${u.status === 'suspended' ? ' selected' : ''}>Suspenso</option></select></td>
+        <td><button class="btn sm" data-action="admin-save" data-id="${esc(u.id)}">Salvar</button></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>Feedbacks</h3>${feedback.length ? feedback.map(f => `<div class="kv"><span><span class="badge">${esc(f.kind)}</span> ${esc(f.message)}<br><span class="small muted">${esc(f.email)} · ${fmtData(f.created_at)}${f.page ? ' · ' + esc(f.page) : ''}</span></span></div>`).join('') : '<p class="muted">Nenhum feedback ainda.</p>'}</div>`;
+  },
+};
+
+function tabelaCalcs(rows, acoes) {
+  return `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Peça</th><th class="num">Qtd</th><th>Preço</th><th class="num">Custo</th><th class="num">Valor</th><th class="num">Lucro</th>${acoes ? '<th></th>' : ''}</tr></thead><tbody>
+    ${rows.map(c => `<tr><td>${fmtData(c.created_at)}</td><td>${esc(c.nome)}</td><td class="num">${c.quantidade}</td><td>${NOME_CAT[c.categoria] || ''}</td>
+      <td class="num">${fmtR(+c.custo_total)}</td><td class="num">${fmtR(+c.preco)}</td><td class="num">${fmtR(+c.lucro)}</td>
+      ${acoes ? `<td class="num"><button class="btn ghost sm" data-action="abrir" data-id="${esc(c.id)}">Abrir</button> <button class="btn ghost sm" data-action="rm-calc" data-id="${esc(c.id)}">Excluir</button></td>` : ''}</tr>`).join('')}
+  </tbody></table></div>`;
+}
+
+function resultado() {
+  const d = S.draft, r = calcular(d), c = cfg();
+  const soma = E.somaPercentuais(c, E.maiorComissaoCanal(canais().find(x => x.id === d.canalVendaId)));
+  const avisos = [];
+  if (soma >= 1) avisos.push(alerta('Impostos + operação + comissão + margem somam 100% ou mais. Ajuste em Custos e margens.'));
+  if (!d.materiaisItens.some(it => it.materialId && it.peso > 0)) avisos.push(alerta('Informe filamento e peso para incluir o custo do material.', 'warn'));
+  if (!(num(d.horas) + num(d.minutos) > 0)) avisos.push(alerta('Informe o tempo de impressão para incluir energia e máquina.', 'warn'));
+  const cat = r.categorias;
+  const opt = (id, titulo, preco, sub, b, piso) => `<label class="price-opt${d.categoriaVenda === id ? ' sel' : ''}">
+    <input type="radio" name="categoriaVenda" value="${id}"${d.categoriaVenda === id ? ' checked' : ''}><b>${titulo}</b>
+    <div class="p">${preco}</div><div class="small muted">${sub}</div>
+    <div class="small">Lucro ${fmtR(b.lucro)} · margem ${fmtP(b.margemReal)} · piso ${fmtR(piso)}</div></label>`;
+  const ec = cat.ecommerce;
+  return `${avisos.join('')}
+    <h3>Custo de produção</h3>
+    <div class="kv"><span>Material (com ${fmtP(c.percPerdas)} de perda)</span><b>${fmtR(r.custoMaterialFinal)}</b></div>
+    <div class="kv"><span>Energia</span><b>${fmtR(r.custoEnergia)}</b></div>
+    <div class="kv"><span>Depreciação + manutenção</span><b>${fmtR(r.custoMaquina)}</b></div>
+    <div class="kv"><span>Mão de obra</span><b>${fmtR(r.maoObraTotal)}</b></div>
+    <div class="kv"><span>Reserva para falhas</span><b>${fmtR(r.custoRisco)}</b></div>
+    <div class="kv"><span>Embalagens e adicionais</span><b>${fmtR(r.custoExtrasItens)}</b></div>
+    <div class="kv"><span>Custos indiretos</span><b>${fmtR(r.custosIndiretos)}</b></div>
+    <div class="kv"><span>Custo total · por peça</span><b>${fmtR(r.custoTotal)} · ${fmtR(r.qtd ? r.custoTotal / r.qtd : 0)}</b></div>
+    <h3 class="mt">Preço de venda</h3>
+    ${r.atacadoAtivo ? alerta(`Desconto de atacado de ${fmtP(c.descAtacado)} aplicado nas vendas diretas.`, 'info') : ''}
+    <div class="prices">
+      ${opt('social', 'Redes sociais / WhatsApp', `${fmtR(cat.social.unit)} <span class="small">por peça</span>`, `Total ${fmtR(cat.social.preco)}`, cat.social.b, cat.social.pricing.precoMinimo)}
+      ${opt('minima', 'Preço mínimo (negociação)', `${fmtR(cat.minima.unit)} <span class="small">por peça</span>`, `Total ${fmtR(cat.minima.preco)}`, cat.minima.b, cat.minima.pricing.precoMinimo)}
+      ${opt('ecommerce', `Marketplace${ec.canal ? ' — ' + esc(ec.canal.nome) : ''}`, `${fmtR(ec.precoAnuncio)} <span class="small">por anúncio</span>`, `Total ${fmtR(ec.preco)} · taxas ${fmtR(ec.b.comissaoV)}`, ec.b, ec.pricing.precoMinimo)}
+    </div>
+    ${r.descontoComercial > 0 || r.freteCliente > 0 ? `<div class="kv"><span>Total ao cliente (com desconto/frete)</span><b>${fmtR(r.totalCliente)}</b></div>
+      <div class="kv"><span>Lucro após desconto</span><b>${fmtR(r.final.lucro)}</b></div>` : ''}
+    ${r.final.abaixoMinimo ? alerta('Com este desconto o preço fica abaixo do piso de segurança.') : ''}
+    <p class="small muted">Piso = menor preço que ainda garante a margem mínima.</p>
+    <button type="button" class="btn" data-action="salvar-calc"${soma >= 1 ? ' disabled' : ''}>${S.editId ? 'Atualizar cálculo' : 'Salvar cálculo'}</button>`;
+}
+
+// ---------- CRUD de materiais e impressoras (um só renderizador) ----------
+const CRUD = {
+  materials: { titulo: 'Materiais', singular: 'filamento', fields: [
+      ['nome', 'Nome', 'text', 'PLA Preto 1,75 mm', 80], ['tipo', 'Tipo', 'text', 'PLA, PETG, ABS…', 30], ['marca', 'Marca', 'text', '', 60],
+      ['peso_rolo', 'Peso do rolo (g)', 'num', '1000'], ['preco_rolo', 'Preço pago no rolo (R$)', 'num', '']],
+    col: m => `${fmtR(+m.preco_rolo)} / ${m.peso_rolo} g · ${fmtR(+m.preco_rolo / +m.peso_rolo * 1000)}/kg` },
+  printers: { titulo: 'Impressoras', singular: 'impressora', fields: [
+      ['nome', 'Nome', 'text', 'Bambu Lab A1', 80], ['potencia', 'Potência média (W)', 'num', '95', 0, 'Consumo médio imprimindo, não o pico da fonte.'],
+      ['valor_aquisicao', 'Valor pago (R$)', 'num', '3500'], ['vida_util', 'Vida útil estimada (horas)', 'num', '8000', 0, 'Base do rateio da depreciação.'],
+      ['manutencao_mensal', 'Manutenção por mês (R$)', 'num', '50'], ['horas_mes', 'Horas imprimindo por mês', 'num', '180']],
+    col: i => `${i.potencia} W · ${fmtR(E.custoHoraImpressora(impE(i)).total)}/h de máquina` },
+};
+const lista = t => t === 'materials' ? S.materials : S.printers;
+function crudView(t) {
+  const C = CRUD[t], rows = lista(t), ed = S.editRow && S.editRow.t === t ? S.editRow.row : null;
+  return `<div class="main-head"><h1>${C.titulo}</h1></div>
+    ${isPro() ? '' : alerta(`Plano Free: até ${LIM[t]} ${t === 'materials' ? 'materiais' : 'impressora'} (${rows.length} usados).`, 'info')}
+    <div class="card">${rows.length ? `<div class="table-wrap"><table><tbody>${rows.map(r => `<tr><td><b>${esc(r.nome)}</b>${r.tipo ? ' <span class="badge">' + esc(r.tipo) + '</span>' : ''}<br><span class="small muted">${C.col(r)}</span></td>
+      <td class="num"><button class="btn ghost sm" data-action="crud-edit" data-t="${t}" data-id="${esc(r.id)}">Editar</button> <button class="btn ghost sm" data-action="crud-rm" data-t="${t}" data-id="${esc(r.id)}">Excluir</button></td></tr>`).join('')}</tbody></table></div>`
+      : `<p class="muted">Nenhum(a) ${C.singular} cadastrado(a).</p>`}</div>
+    <form data-form="crud" data-t="${t}" class="card" novalidate><h3>${ed ? 'Editar' : 'Adicionar'} ${C.singular}</h3>
+      <div class="grid g3">${C.fields.map(([k, l, ty, ph, max, hint]) => `<div><label for="f-${k}">${l}${hint ? `<span class="hint">${hint}</span>` : ''}</label>
+        <input id="f-${k}" name="${k}" ${ty === 'num' ? 'type="number" min="0" step="0.01" inputmode="decimal"' : `maxlength="${max}"`} placeholder="${esc(ph)}" value="${ed ? esc(ed[k]) : ''}"></div>`).join('')}</div>
+      <div class="row"><button class="btn" type="submit">${ed ? 'Salvar alterações' : 'Adicionar'}</button>${ed ? '<button type="button" class="btn ghost" data-action="crud-cancel">Cancelar</button>' : ''}</div></form>`;
+}
+
+// ---------- render e roteamento ----------
+function render() {
+  S.route = (location.hash.slice(2) || 'visao').split('?')[0];
+  if (!views[S.route]) S.route = 'visao';
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + S.route));
+  view.innerHTML = views[S.route]();
+}
+function renderResultado() { const el = document.getElementById('calc-result'); if (el) el.innerHTML = resultado(); }
+
+async function carregar() {
+  const uidUser = S.user.id;
+  const [p, st, m, i, c] = await Promise.all([
+    sb.from('profiles').select('*').eq('id', uidUser).single(),
+    sb.from('user_settings').select('config').eq('user_id', uidUser).maybeSingle(),
+    sb.from('materials').select('*').order('nome'),
+    sb.from('printers').select('*').order('nome'),
+    sb.from('calculations').select('*').order('created_at', { ascending: false }).limit(1000),
+  ]);
+  S.profile = ok(p);
+  if (S.profile.status !== 'active') return;
+  S.settings = (ok(st) || {}).config || {};
+  S.materials = ok(m); S.printers = ok(i); S.calcs = ok(c);
+}
+async function carregarAdmin() {
+  try {
+    const [stats, users, invites, feedback] = await Promise.all(['admin_stats', 'admin_list_users', 'admin_list_invites', 'admin_list_feedback'].map(f => sb.rpc(f)));
+    S.admin = { stats: ok(stats), users: ok(users), invites: ok(invites), feedback: ok(feedback) };
+  } catch (e) { S.admin = null; view.innerHTML = alerta(msgErro(e)); return; }
+  if (S.route === 'admin') render();
+}
+async function salvarSettings() {
+  ok(await sb.from('user_settings').update({ config: S.settings, updated_at: new Date().toISOString() }).eq('user_id', S.user.id));
+}
+
+// ---------- ações ----------
+const actions = {
+  async sair() { await sb.auth.signOut(); location.replace('./'); },
+  async onboarded() { ok(await sb.from('profiles').update({ onboarded: true }).eq('id', S.user.id)); S.profile.onboarded = true; render(); },
+  novo() { S.draft = emptyDraft(); S.editId = null; if (S.route === 'calc') render(); },
+  'add-mat'() { S.draft.materiaisItens.push({ lineId: uid(), materialId: S.materials[0]?.id || '', peso: 0 }); render(); },
+  'rm-mat'(b) { S.draft.materiaisItens = S.draft.materiaisItens.filter(x => x.lineId !== b.dataset.id); render(); },
+  'add-ext'() { S.draft.extrasItens.push({ lineId: uid(), extraId: extras()[0]?.id || '', quantidade: 1 }); render(); },
+  'rm-ext'(b) { S.draft.extrasItens = S.draft.extrasItens.filter(x => x.lineId !== b.dataset.id); render(); },
+  async 'salvar-calc'() {
+    const d = S.draft, r = calcular(d);
+    if (!d.nome.trim()) { toast('Dê um nome à peça para salvar.'); document.getElementById('c-nome')?.focus(); return; }
+    const row = { nome: d.nome.trim(), quantidade: d.quantidade, categoria: r.categoria, custo_total: r2(r.custoTotal), preco: r2(r.final.preco), lucro: r2(r.final.lucro), input: d };
+    const saved = ok(S.editId ? await sb.from('calculations').update(row).eq('id', S.editId).select().single()
+      : await sb.from('calculations').insert(row).select().single());
+    S.calcs = [saved, ...S.calcs.filter(c => c.id !== saved.id)];
+    S.editId = saved.id; toast('Cálculo salvo.'); render();
+  },
+  abrir(b) { const c = S.calcs.find(x => x.id === b.dataset.id); if (!c) return; S.draft = normalizeDraft(structuredClone(c.input)); S.editId = c.id; location.hash = '#/calc'; },
+  async 'rm-calc'(b) {
+    if (!confirm('Excluir este cálculo?')) return;
+    ok(await sb.from('calculations').delete().eq('id', b.dataset.id));
+    S.calcs = S.calcs.filter(c => c.id !== b.dataset.id); if (S.editId === b.dataset.id) S.editId = null; render();
+  },
+  csv() {
+    if (!isPro()) return toast('Exportação em CSV faz parte do plano Pro.');
+    // Prefixo ' evita injeção de fórmulas ao abrir no Excel/Sheets.
+    const cel = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const linhas = [['data', 'peca', 'quantidade', 'preco_escolhido', 'custo_total', 'valor', 'lucro'],
+      ...S.calcs.map(c => [c.created_at.slice(0, 10), c.nome, c.quantidade, NOME_CAT[c.categoria], c.custo_total, c.preco, c.lucro])];
+    const blob = new Blob(['﻿' + linhas.map(l => l.map(cel).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '028labs-maker-historico.csv'; a.click(); URL.revokeObjectURL(a.href);
+  },
+  'crud-edit'(b) { S.editRow = { t: b.dataset.t, row: lista(b.dataset.t).find(x => x.id === b.dataset.id) }; render(); document.querySelector('form[data-form=crud] input')?.focus(); },
+  'crud-cancel'() { S.editRow = null; render(); },
+  async 'crud-rm'(b) {
+    if (!confirm('Excluir? Cálculos salvos que usam este item continuam no histórico.')) return;
+    const t = b.dataset.t; ok(await sb.from(t).delete().eq('id', b.dataset.id));
+    S[t] = lista(t).filter(x => x.id !== b.dataset.id); render();
+  },
+  async 'params-reset'() { if (!confirm('Restaurar os parâmetros padrão?')) return; delete S.settings.params; await salvarSettings(); toast('Parâmetros restaurados.'); render(); },
+  async 'rm-canal'(b) { S.settings.canais = canais().filter(c => c.id !== b.dataset.id); await salvarSettings(); render(); },
+  async 'canais-reset'() { delete S.settings.canais; await salvarSettings(); render(); },
+  async 'rm-extra'(b) { S.settings.extras = extras().filter(x => x.id !== b.dataset.id); await salvarSettings(); render(); },
+  'admin-reload'() { S.admin = null; render(); },
+  async 'admin-save'(b) {
+    const tr = b.closest('tr'), q = n => tr.querySelector(`[name=${n}]`);
+    ok(await sb.rpc('admin_update_user', { target: b.dataset.id, new_plan: q('plan').value, new_is_beta: q('beta').checked,
+      new_status: q('status').value, new_expires_at: q('expires').value ? q('expires').value + 'T23:59:59Z' : null }));
+    toast('Usuário atualizado.'); S.admin = null; render();
+  },
+};
+
+const forms = {
+  async params(fd) {
+    const params = {};
+    PARAMS.forEach(([k, , t]) => { const v = num(fd.get(k)); params[k] = t === 'pct' ? Math.min(v, 95) / 100 : v; });
+    const c = { ...E.DEFAULT_CONFIG, ...params };
+    const maior = Math.max(0, ...canais().map(E.maiorComissaoCanal));
+    if (E.somaPercentuais(c, maior) >= 1) return toast('Impostos + operação + comissão + margem passam de 100%. Reduza algum percentual.');
+    if (c.percMargemMinima > c.percMargem) return toast('A margem mínima não pode ser maior que a margem desejada.');
+    S.settings.params = params; await salvarSettings(); toast('Parâmetros salvos.');
+  },
+  async canal(fd) {
+    const nome = String(fd.get('nome') || '').trim().slice(0, 40), comissao = Math.min(num(fd.get('comissao')), 90) / 100, taxaFixa = num(fd.get('taxaFixa'));
+    if (!nome) return toast('Informe o nome do canal.');
+    if (canais().length >= 20) return toast('Limite de 20 canais.');
+    S.settings.canais = [...canais(), { id: 'canal-' + uid(), nome, comissao, faixas: [{ de: 0, comissao, taxaFixa }] }];
+    await salvarSettings(); render();
+  },
+  async extra(fd) {
+    const nome = String(fd.get('nome') || '').trim().slice(0, 60);
+    if (!nome) return toast('Informe o nome do item.');
+    if (extras().length >= 50) return toast('Limite de 50 itens.');
+    S.settings.extras = [...extras(), { id: 'extra-' + uid(), nome, valor: num(fd.get('valor')), tipoCobranca: fd.get('tipoCobranca') === 'fixo' ? 'fixo' : 'unidade' }];
+    await salvarSettings(); render();
+  },
+  async crud(fd, form) {
+    const t = form.dataset.t, row = {};
+    for (const [k, l, ty] of CRUD[t].fields) {
+      row[k] = ty === 'num' ? num(fd.get(k)) : String(fd.get(k) || '').trim();
+      if (k === 'nome' && !row[k]) return toast(`Informe: ${l}.`);
+    }
+    if (t === 'materials' && !(row.peso_rolo > 0)) return toast('Informe o peso do rolo em gramas.');
+    if (t === 'printers' && (!(row.vida_util > 0) || !(row.horas_mes > 0))) return toast('Vida útil e horas por mês precisam ser maiores que zero.');
+    if (t === 'printers' && row.horas_mes > 744) return toast('Um mês tem no máximo 744 horas.');
+    const ed = S.editRow && S.editRow.t === t ? S.editRow.row : null;
+    const saved = ok(ed ? await sb.from(t).update(row).eq('id', ed.id).select().single() : await sb.from(t).insert(row).select().single());
+    S[t] = [...lista(t).filter(x => x.id !== saved.id), saved].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    S.editRow = null; toast('Salvo.'); render();
+  },
+  async perfil(fd) {
+    const display_name = String(fd.get('display_name') || '').trim().slice(0, 80);
+    ok(await sb.from('profiles').update({ display_name }).eq('id', S.user.id)); S.profile.display_name = display_name; toast('Dados salvos.');
+  },
+  async senha(fd, form) {
+    const password = String(fd.get('senha') || '');
+    if (password.length < 8) return toast('A senha precisa ter pelo menos 8 caracteres.');
+    ok(await sb.auth.updateUser({ password })); form.reset(); toast('Senha alterada.');
+  },
+  async excluir(fd) {
+    if (fd.get('confirma') !== 'EXCLUIR') return toast('Digite EXCLUIR para confirmar.');
+    ok(await sb.rpc('delete_my_account')); await sb.auth.signOut(); location.replace('./');
+  },
+  async feedback(fd, form) {
+    const message = String(fd.get('message') || '').trim();
+    if (message.length < 3) return toast('Escreva sua mensagem.');
+    ok(await sb.from('feedback').insert({ kind: fd.get('kind'), message: message.slice(0, 2000), page: S.lastRoute || null }));
+    form.reset(); toast('Obrigado! Feedback enviado.');
+  },
+  async 'admin-config'(fd) {
+    const max = String(fd.get('max_users') || '').trim();
+    ok(await sb.rpc('admin_set_config', { new_invite_only: !!fd.get('invite_only'), new_max_users: max === '' ? null : Math.floor(num(max)) }));
+    toast('Configuração salva.'); S.admin = null; render();
+  },
+  async 'admin-invite'(fd) {
+    const code = ok(await sb.rpc('admin_create_invite', { uses: Math.max(1, Math.floor(num(fd.get('uses')))), beta: !!fd.get('beta'), note: String(fd.get('note') || '').slice(0, 200) || null }));
+    S.admin = null; render(); toast('Convite criado: ' + code);
+  },
+};
+
+view.addEventListener('click', e => {
+  const b = e.target.closest('[data-action]');
+  if (b && actions[b.dataset.action]) { if (b.tagName !== 'A') e.preventDefault(); acao(b, () => actions[b.dataset.action](b)); }
+});
+document.querySelector('.side-foot').addEventListener('click', e => { if (e.target.closest('[data-action=sair]')) actions.sair(); });
+view.addEventListener('submit', e => {
+  const f = e.target.closest('form[data-form]');
+  if (!f) { e.preventDefault(); return; }
+  e.preventDefault(); acao(f.querySelector('button[type=submit]'), () => forms[f.dataset.form](new FormData(f), f));
+});
+view.addEventListener('input', e => {
+  const f = e.target.closest('#calc-form'); if (!f) return;
+  lerFormCalc(f); renderResultado(); // só 'input' (não 'change'): redesenhar no blur engoliria o clique em Salvar
+});
+window.addEventListener('hashchange', () => { S.lastRoute = S.route; S.editRow = null; render(); view.focus(); });
+
+// ---------- início ----------
+(async function boot() {
+  if (!configured) { view.innerHTML = alerta('Plataforma ainda não configurada: preencha public/config.js (veja docs/DEPLOY.md).', 'warn'); return; }
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return location.replace('auth.html');
+  S.user = data.session.user;
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT' || !session) location.replace('auth.html'); });
+  document.getElementById('side-email').textContent = S.user.email;
+  try { await carregar(); } catch (e) { view.innerHTML = alerta(msgErro(e)); return; }
+  if (S.profile.status !== 'active') {
+    view.innerHTML = `<div class="card"><h2>Conta suspensa</h2><p>Seu acesso está suspenso. Se acha que é um engano, responda o e-mail de convite.</p><button class="btn" data-action="sair">Sair</button></div>`;
+    return;
+  }
+  if (S.profile.is_admin) document.getElementById('nav-admin').classList.remove('hidden');
+  render();
+})();

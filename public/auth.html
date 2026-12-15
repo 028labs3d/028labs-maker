@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar — 028Labs Maker</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="site-header"><div class="container"><a class="logo" href="./"><span class="logo-mark">028</span>028Labs <small>Maker</small></a></div></header>
+<main class="narrow">
+  <div class="card">
+    <div id="msg" aria-live="polite"></div>
+
+    <form id="f-entrar" data-modo="entrar" class="hidden" novalidate>
+      <h2>Entrar</h2>
+      <div class="field"><label for="e-email">E-mail</label><input id="e-email" name="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="e-senha">Senha</label><input id="e-senha" name="senha" type="password" autocomplete="current-password" required></div>
+      <button class="btn" type="submit">Entrar</button>
+      <p class="small"><a href="?modo=recuperar">Esqueci minha senha</a> · <a href="?modo=cadastro">Criar conta</a></p>
+    </form>
+
+    <form id="f-cadastro" data-modo="cadastro" class="hidden" novalidate>
+      <h2>Criar conta</h2>
+      <p class="small muted">O 028Labs Maker está em beta fechado: você precisa de um código de convite.</p>
+      <div class="field"><label for="c-convite">Código de convite</label><input id="c-convite" name="convite" autocomplete="off" required maxlength="40"></div>
+      <div class="field"><label for="c-email">E-mail</label><input id="c-email" name="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="c-senha">Senha <span class="hint">Mínimo de 8 caracteres.</span></label><input id="c-senha" name="senha" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="field"><label><input type="checkbox" name="aceite" required>Li e aceito os <a href="termos.html" target="_blank">Termos de uso</a> e a <a href="privacidade.html" target="_blank">Política de privacidade</a>.</label></div>
+      <button class="btn" type="submit">Criar conta</button>
+      <p class="small"><a href="?modo=entrar">Já tenho conta</a></p>
+    </form>
+
+    <form id="f-recuperar" data-modo="recuperar" class="hidden" novalidate>
+      <h2>Recuperar senha</h2>
+      <p class="small muted">Enviaremos um link para você criar uma nova senha.</p>
+      <div class="field"><label for="r-email">E-mail</label><input id="r-email" name="email" type="email" autocomplete="email" required></div>
+      <button class="btn" type="submit">Enviar link</button>
+      <p class="small"><a href="?modo=entrar">Voltar</a></p>
+    </form>
+
+    <form id="f-nova-senha" data-modo="nova-senha" class="hidden" novalidate>
+      <h2>Nova senha</h2>
+      <div class="field"><label for="n-senha">Nova senha <span class="hint">Mínimo de 8 caracteres.</span></label><input id="n-senha" name="senha" type="password" autocomplete="new-password" minlength="8" required></div>
+      <button class="btn" type="submit">Salvar nova senha</button>
+    </form>
+  </div>
+</main>
+<script src="vendor/supabase-2.120.1.js"></script>
+<script type="module" src="auth.js"></script>
+</body>
+</html>

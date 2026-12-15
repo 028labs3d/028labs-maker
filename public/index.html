@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>028Labs Maker — precificação para impressão 3D</title>
+<meta name="description" content="Plataforma de precificação e gestão de custos para makers de impressão 3D.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <a class="logo" href="./"><span class="logo-mark">028</span>028Labs <small>Maker</small></a>
+    <nav>
+      <a href="#recursos">Recursos</a><a href="#planos">Planos</a><a href="#faq">FAQ</a>
+      <a class="btn ghost sm" href="auth.html">Entrar</a>
+      <a class="btn sm" href="auth.html?modo=cadastro">Criar conta</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="container hero-grid">
+    <div>
+      <span class="badge beta">Beta fechado</span>
+      <h1>Precifique suas peças 3D com segurança.</h1>
+      <p class="lead">Controle seus custos e saiba quanto realmente ganha em cada venda: filamento, energia, desgaste da impressora, mão de obra, taxas de marketplace e margem, num só cálculo.</p>
+      <p><a class="btn" href="auth.html?modo=cadastro">Tenho um convite</a> <a class="btn ghost" href="#demo">Testar a calculadora</a></p>
+    </div>
+    <div class="card" id="demo" aria-labelledby="demo-titulo">
+      <h3 id="demo-titulo">Demonstração rápida</h3>
+      <form id="demo-form" class="grid g2" novalidate>
+        <div><label for="d-peso">Filamento usado (g)</label><input id="d-peso" type="number" min="0" step="1" value="120" inputmode="decimal"></div>
+        <div><label for="d-rolo">Preço do rolo de 1 kg (R$)</label><input id="d-rolo" type="number" min="0" step="0.01" value="120" inputmode="decimal"></div>
+        <div><label for="d-tempo">Tempo de impressão (h)</label><input id="d-tempo" type="number" min="0" step="0.25" value="5.5" inputmode="decimal"></div>
+        <div><label for="d-qtd">Quantidade de peças</label><input id="d-qtd" type="number" min="1" step="1" value="4" inputmode="numeric"></div>
+      </form>
+      <div id="demo-out" aria-live="polite"></div>
+      <p class="small muted">Usa parâmetros padrão (Bambu Lab A1, energia R$ 1,20/kWh, margem 40%). Na conta, tudo é ajustável.</p>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="recursos">
+  <div class="container">
+    <h2>Tudo que entra no preço, sem planilha</h2>
+    <div class="features">
+      <div class="feature"><h3>Custo real de produção</h3><p class="muted">Filamento com perdas, energia, depreciação e manutenção da impressora, mão de obra, embalagens e reserva para falhas.</p></div>
+      <div class="feature"><h3>Preço por canal</h3><p class="muted">Preço para redes sociais, preço mínimo de negociação e anúncio de marketplace com as faixas de comissão da Shopee e do Mercado Livre.</p></div>
+      <div class="feature"><h3>Piso de segurança</h3><p class="muted">Você sempre vê o menor preço que ainda garante sua margem mínima, para não vender no prejuízo.</p></div>
+      <div class="feature"><h3>Seus materiais e impressoras</h3><p class="muted">Cadastre filamentos e impressoras uma vez e reutilize em todos os cálculos.</p></div>
+      <div class="feature"><h3>Histórico</h3><p class="muted">Salve cálculos, consulte depois e reabra para ajustar.</p></div>
+      <div class="feature"><h3>Seus dados são seus</h3><p class="muted">Cada conta enxerga apenas os próprios dados, com isolamento garantido no banco de dados.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="block alt" id="planos">
+  <div class="container">
+    <h2>Planos</h2>
+    <p class="muted">Durante o beta, testers convidados usam o Pro gratuitamente. Ainda não há cobrança.</p>
+    <div class="plans">
+      <div class="card plan">
+        <h3>Free</h3><p class="price">R$ 0</p>
+        <ul><li>Calculadora completa</li><li>Até 10 cálculos salvos</li><li>Até 3 materiais e 1 impressora</li><li>Configuração de custos</li></ul>
+        <a class="btn ghost" href="auth.html?modo=cadastro">Criar conta</a>
+      </div>
+      <div class="card plan featured">
+        <h3>Pro <span class="badge pro">beta grátis</span></h3><p class="price">Em breve</p>
+        <ul><li>Cálculos ilimitados e histórico completo</li><li>Materiais e impressoras ilimitados</li><li>Canais de venda e extras personalizados</li><li>Exportação do histórico em CSV</li></ul>
+        <a class="btn" href="auth.html?modo=cadastro">Entrar no beta</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="faq">
+  <div class="container">
+    <h2>Perguntas frequentes</h2>
+    <details><summary>Como consigo acesso ao beta?</summary><p>O cadastro está aberto apenas para quem recebeu um código de convite. Os convites são liberados aos poucos.</p></details>
+    <details><summary>Os cálculos servem para qualquer impressora?</summary><p>Sim. Você informa potência média, valor pago, vida útil estimada e manutenção mensal da sua impressora FDM.</p></details>
+    <details><summary>De onde vêm as taxas dos marketplaces?</summary><p>Usamos tabelas de referência de 2026 da Shopee e do Mercado Livre. As plataformas mudam as taxas com frequência: confira na sua conta de vendedor e ajuste nas configurações.</p></details>
+    <details><summary>Vou ser cobrado depois do beta?</summary><p>Não automaticamente. Não pedimos cartão. Quando houver planos pagos, você decide se quer assinar; o plano Free continua existindo.</p></details>
+    <details><summary>Posso apagar minha conta?</summary><p>Sim, a qualquer momento, em Conta. Todos os seus dados são excluídos.</p></details>
+  </div>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <span>© 028Labs Maker</span>
+    <span><a href="privacidade.html">Política de privacidade</a> · <a href="termos.html">Termos de uso</a></span>
+  </div>
+</footer>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

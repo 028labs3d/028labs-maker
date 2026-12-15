@@ -1,0 +1,15 @@
+name: testes
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test                  # fórmulas (autotestes originais + caso de referência)
+      - run: npm run test:db           # RLS, isolamento, planos, convites, admin (Postgres local)
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm run test:e2e          # interface, CSP, console, mobile (API do Supabase simulada)

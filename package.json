@@ -1,0 +1,11 @@
+{
+  "name": "028labs-maker",
+  "private": true,
+  "type": "module",
+  "description": "Plataforma de precificação e gestão de custos para makers de impressão 3D.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:db": "scripts/test-db.sh",
+    "test:e2e": "node tests/e2e/smoke.mjs"
+  }
+}
