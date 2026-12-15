@@ -16,13 +16,13 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 ## B. Fluxos do original que não foram trazidos
 | # | Fluxo | Original | Maker hoje | Prio | Esf. |
 |---|---|---|---|---|---|
-| B1 | **Orçamento como pedido**: cliente, data, código do pedido (6 letras), observações | ✓ | Só "nome da peça" | P1 | M |
-| B2 | **Status do pedido** (Orçamento → Aprovado → Em produção → Finalizado → Entregue / Cancelado) | ✓ | — | P1 | M |
-| B3 | **Preço travado** ao aprovar + "Destravar e recalcular" | ✓ | Reabrir sempre recalcula com custos atuais | P1 | M |
-| B4 | **Enviar ao cliente**: copiar texto para WhatsApp e gerar PDF (com observações, layout de impressão) | ✓ | — | P1 | M |
+| B1 ✅ | **Orçamento como pedido**: cliente, data, código do pedido (6 letras), observações | ✓ | Só "nome da peça" | P1 | M |
+| B2 ✅ | **Status do pedido** (Orçamento → Aprovado → Em produção → Finalizado → Entregue / Cancelado) | ✓ | — | P1 | M |
+| B3 ✅ | **Preço travado** ao aprovar + "Destravar e recalcular" | ✓ | Reabrir sempre recalcula com custos atuais | P1 | M |
+| B4 ✅ | **Enviar ao cliente**: copiar texto para WhatsApp e gerar PDF (com observações, layout de impressão) | ✓ | — | P1 | M |
 | B5 ✅ | **Trava do piso**: bloquear salvar abaixo do piso (opção `impedirPrecoAbaixoMinimo`) + lista de erros ao salvar | ✓ | Só alerta; salva mesmo abaixo do piso e sem tempo/impressora | P1 | P |
 | B6 ✅ | **Rascunho autosalvo** (não perde o orçamento ao recarregar/fechar) | ✓ localStorage | Perde ao recarregar | P1 | P |
-| B7 | **Histórico**: busca (cliente, produto, código), filtro por status, ordenação, **duplicar** | ✓ | Lista simples | P1 | M |
+| B7 ✅ | **Histórico**: busca (cliente, produto, código), filtro por status, ordenação, **duplicar** | ✓ | Lista simples | P1 | M |
 | B8 | "Como o preço foi calculado": impostos, operação, comissão, taxa fixa, lucro por preço | ✓ (`<details>`) | Só custos; composição do preço ausente | P2 | P |
 | B9 | **Barra fixa no celular** com preço por peça + Salvar | ✓ | Resultado fica no fim da página no celular | P2 | P |
 | B10 | Tempo em **dias / horas / minutos** (impressões > 24h) | ✓ | Só horas + minutos (funciona, menos prático) | P2 | P |
@@ -51,6 +51,6 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 
 ## Ordem sugerida
 1. ~~**Pacote P1 rápido** (P): B5, B6, C1, C2~~ ✅ feito em dez/2026.
-2. **Pacote "pedido"** (M): B1, B2, B3, B4, B7 — devolve o fluxo de venda do original. Exige colunas novas em `calculations` (cliente, status, preço travado) → migração `002`.
+2. ✅ **Pacote "pedido"**: B1, B2, B3, B4, B7. Feito sem migração: cliente, data, status, observações e preço travado ficam no `input` (jsonb) do cálculo. Quando houver relatórios por status no banco, promover `status` a coluna (migração `002`).
 3. **Identidade visual** (A1–A3) junto com B8, B9, B15, B16, B17 (todos de layout).
 4. Recursos avançados: B11, B12, B13, B14, depois P3.

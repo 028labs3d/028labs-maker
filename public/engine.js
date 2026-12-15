@@ -1023,4 +1023,4 @@ function runSelfTests(){
 }
 
 
-export { DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };
+export { codigoPedido, DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };

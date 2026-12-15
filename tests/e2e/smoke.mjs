@@ -31,7 +31,7 @@ const rpc = {
   admin_list_users: [{ id: UID, email: 'maker@teste.dev', plan: 'pro', is_beta: true, is_admin: true, status: 'active', created_at: '2026-12-01T00:00:00Z', calculos: 0 }],
   admin_list_invites: [], admin_list_feedback: [{ id: 'f', email: '<b>x@y</b>', kind: 'problema', message: '<img src=x onerror=alert(1)>', page: 'calc', created_at: '2026-12-01T00:00:00Z' }],
 };
-const posts = [];
+const posts = [], patches = [];
 async function supabaseMock(route) {
   const req = route.request(), u = new URL(req.url()), [, , , table] = u.pathname.split('/');
   const single = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
@@ -43,7 +43,12 @@ async function supabaseMock(route) {
     rows.forEach(row => { posts.push({ table, row }); db[table].unshift(row); });
     return json(single ? rows[0] : rows, 201);
   }
-  if (req.method() === 'PATCH') return json(single ? { ...db[table][0], ...JSON.parse(req.postData()) } : []);
+  if (req.method() === 'PATCH') {
+    const b = JSON.parse(req.postData()); patches.push({ table, row: b });
+    const id = u.searchParams.get('id')?.replace(/^eq\./, ''), i = Math.max(0, (db[table] || []).findIndex(r => r.id === id));
+    if (db[table]?.[i]) db[table][i] = { ...db[table][i], ...b };
+    return json(single ? db[table][i] : []);
+  }
   return json({});
 }
 
@@ -52,7 +57,7 @@ const falhas = [];
 const check = (cond, msg) => { if (!cond) falhas.push(msg); console.log((cond ? 'ok  ' : 'FAIL') + ' ' + msg); };
 
 for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, height: 844, nome: 'celular' }]) {
-  const ctx = await browser.newContext({ viewport: vp });
+  const ctx = await browser.newContext({ viewport: vp, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   const erros = [];
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
@@ -111,7 +116,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(res.includes('R$ 34,20') && res.includes('R$ 17,90'), `[${vp.nome}] calculadora: custo R$ 34,20 e R$ 17,90/peça (mesmo resultado do motor original)`);
   await page.click('[data-action=salvar-calc]');
   const aviso = await page.waitForSelector('.toast'); const avisoTxt = await aviso.textContent();
-  check(avisoTxt === 'Cálculo salvo.', `[${vp.nome}] calculadora: aviso "${avisoTxt}"`);
+  check(avisoTxt === 'Orçamento salvo.', `[${vp.nome}] calculadora: aviso "${avisoTxt}"`);
   const salvo = posts.filter(p => p.table === 'calculations').pop();
   check(salvo && salvo.row.preco === 71.6 && salvo.row.custo_total === 34.2 && salvo.row.input.nome === 'Vaso teste', `[${vp.nome}] calculadora: salva preço, custo e entrada`);
   await page.fill('#c-desc', '40');
@@ -125,8 +130,40 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-nome', 'Rascunho em andamento');
   await page.reload(); await page.waitForSelector('#c-nome');
   check(await page.inputValue('#c-nome') === 'Rascunho em andamento', `[${vp.nome}] rascunho sobrevive a recarregar a página`);
+  // Pedido: status Aprovado trava o preço; Destravar volta a Orçamento
+  await page.fill('#c-nome', 'Vaso teste'); await page.fill('#c-cli', 'Ana Cliente');
+  await page.selectOption('#c-status', 'Aprovado');
+  await page.click('[data-action=salvar-calc]'); await page.waitForTimeout(300);
+  const trav = patches.filter(p => p.table === 'calculations').pop();
+  check(trav && trav.row.input.precoTravado?.total === 71.6 && trav.row.input.status === 'Aprovado' && trav.row.input.cliente === 'Ana Cliente', `[${vp.nome}] aprovar trava o preço em R$ 71,60 e salva cliente/status`);
+  await page.fill('#c-mo', '60');
+  const resT = (await page.textContent('#calc-result')).replace(/\u00a0/g, ' ');
+  check(resT.includes('Preço travado em R$ 71,60'), `[${vp.nome}] preço travado não muda quando o custo sobe`);
+  await page.fill('#c-mo', '10');
+  // WhatsApp e PDF
+  await page.click('#calc-result [data-action=whats]'); await page.waitForTimeout(200);
+  const zap = await page.evaluate(() => navigator.clipboard.readText());
+  check(zap.startsWith('*ORÇAMENTO') && zap.includes('Vaso teste') && zap.replace(/\u00a0/g, ' ').includes('R$ 71,60') && /nº [A-Z0-9]{6}/.test(zap), `[${vp.nome}] WhatsApp: texto com código, produto e valor travado`);
+  await page.evaluate(() => { window.print = () => { window.__impresso = true; }; });
+  await page.click('#calc-result [data-action=pdf]');
+  check(await page.evaluate(() => window.__impresso) && (await page.textContent('#print-area')).includes('Ana Cliente'), `[${vp.nome}] PDF: monta o documento com o cliente e abre a impressão`);
+  await page.click('[data-action=destravar]');
+  check(await page.inputValue('#c-status') === 'Orçamento' && !(await page.textContent('#calc-result')).includes('Preço travado'), `[${vp.nome}] destravar volta o status para Orçamento`);
+  await page.selectOption('#c-status', 'Aprovado'); await page.click('[data-action=salvar-calc]'); await page.waitForTimeout(300);
+  // Histórico: busca, filtro e duplicar
   await page.goto(base + '/app.html#/historico');
-  check((await page.textContent('#view')).includes('Vaso teste'), `[${vp.nome}] histórico mostra o cálculo salvo`);
+  check((await page.textContent('#hist-tabela')).includes('Vaso teste') && (await page.textContent('#hist-tabela')).includes('🔒'), `[${vp.nome}] histórico mostra o orçamento salvo com o cadeado`);
+  await page.fill('#h-busca', 'ana cli');
+  check((await page.textContent('#hist-tabela')).includes('Vaso teste'), `[${vp.nome}] histórico: busca por cliente`);
+  await page.fill('#h-busca', 'zzz-nada');
+  check((await page.textContent('#hist-tabela')).includes('Nenhum orçamento bate'), `[${vp.nome}] histórico: busca sem resultado avisa`);
+  await page.fill('#h-busca', '');
+  await page.selectOption('#h-status', 'Entregue');
+  check(!(await page.textContent('#hist-tabela')).includes('Vaso teste'), `[${vp.nome}] histórico: filtro de status`);
+  await page.selectOption('#h-status', '');
+  await page.click('#hist-tabela [data-action=duplicar]'); await page.waitForSelector('#c-nome');
+  check(await page.inputValue('#c-nome') === 'Vaso teste' && await page.inputValue('#c-status') === 'Orçamento' && (await page.textContent('.main-head h1')) === 'Novo orçamento', `[${vp.nome}] duplicar abre cópia como novo orçamento`);
+  await page.goto(base + '/app.html#/historico');
   const largApp = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   check(largApp, `[${vp.nome}] painel sem rolagem horizontal da página`);
   await page.goto(base + '/app.html#/calc');

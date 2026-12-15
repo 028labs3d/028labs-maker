@@ -11,5 +11,5 @@ echo "const fmtR = n => (isFinite(n)?n:0).toLocaleString('pt-BR',{style:'currenc
 echo "const fmtP = n => ((isFinite(n)?n:0)*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';"
 sed -n 337,395p "$SRC"; echo; sed -n 422,434p "$SRC"; echo; sed -n 855,1263p "$SRC" | sed '/^function applyTheme/,/^}/d'; echo; sed -n 1323,1857p "$SRC"
 echo
-echo "export { DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };"
+echo "export { codigoPedido, DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };"
 } > public/engine.js

@@ -143,3 +143,20 @@ summary { cursor: pointer; font-weight: 600; color: var(--navy); }
 .onboarding ol { margin: 0 0 1em; padding-left: 1.2em; }
 .mt { margin-top: 18px; }
 .alert ul { margin: 6px 0 0; padding-left: 1.2em; }
+/* PDF do orçamento: imprime só #print-area (Salvar como PDF no diálogo de impressão) */
+#print-area { display: none; }
+td.acoes { white-space: nowrap; }
+@media print {
+  body > *:not(#print-area) { display: none !important; }
+  #print-area { display: block; color: #111; font-size: 12pt; }
+  .pdf-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--navy); padding-bottom: 8px; margin-bottom: 12px; }
+  .pdf-brand { font-size: 18pt; font-weight: 700; color: var(--navy); }
+  .pdf-title { font-weight: 600; }
+  .pdf-meta { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 14px; }
+  .pdf-item { border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
+  .pdf-item-nome { font-weight: 700; margin-bottom: 6px; }
+  .pdf-item .kv { display: flex; justify-content: space-between; padding: 2px 0; }
+  .pdf-total { display: flex; justify-content: space-between; font-size: 15pt; font-weight: 700; background: #eef2f8; padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; }
+  .pdf-obs { white-space: pre-wrap; margin: 4px 0 0; }
+  .pdf-foot { font-size: 9pt; color: #555; }
+}
