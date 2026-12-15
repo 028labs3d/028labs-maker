@@ -198,10 +198,8 @@ const views = {
             <div><label for="c-nome">Produto</label><input id="c-nome" name="nome" maxlength="120" value="${esc(d.nome)}" placeholder="Ex.: Vaso geométrico M"></div>
             <div><label for="c-qtd">Quantidade de peças</label><input id="c-qtd" name="quantidade" type="number" min="1" step="1" value="${d.quantidade}" inputmode="numeric"></div>
             <div><label for="c-cli">Cliente <span class="hint">Opcional.</span></label><input id="c-cli" name="cliente" maxlength="120" value="${esc(d.cliente)}" autocomplete="off"></div>
-            <div class="grid g2">
-              <div><label for="c-data">Data</label><input id="c-data" name="data" type="date" value="${esc(d.data)}"></div>
-              <div><label for="c-status">Status <span class="hint">Aprovado trava o preço.</span></label><select id="c-status" name="status">${STATUS.map(x => `<option${x === d.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
-            </div>
+            <div><label for="c-data">Data</label><input id="c-data" name="data" type="date" value="${esc(d.data)}"></div>
+            <div><label for="c-status">Status <span class="hint">Ao aprovar, o preço fica travado.</span></label><select id="c-status" name="status">${STATUS.map(x => `<option${x === d.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
           </div>
           <div class="field mt"><label for="c-obs">Observações <span class="hint">Aparecem no PDF para o cliente.</span></label><textarea id="c-obs" name="observacoes" maxlength="1000" rows="2">${esc(d.observacoes)}</textarea></div></div>
         <div class="card"><h3>Material</h3><p class="small muted">Peso total gasto no pedido inteiro, como o fatiador mostra (não multiplique pela quantidade).</p>

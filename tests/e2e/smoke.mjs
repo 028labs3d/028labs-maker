@@ -57,7 +57,7 @@ const falhas = [];
 const check = (cond, msg) => { if (!cond) falhas.push(msg); console.log((cond ? 'ok  ' : 'FAIL') + ' ' + msg); };
 
 for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, height: 844, nome: 'celular' }]) {
-  const ctx = await browser.newContext({ viewport: vp, permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = await browser.newContext({ viewport: vp, colorScheme: process.env.ESQUEMA || 'light', permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   const erros = [];
   page.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });

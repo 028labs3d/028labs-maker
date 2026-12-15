@@ -9,9 +9,9 @@ O motor de cálculo já suporta tudo do original. As pendências abaixo são só
 ## A. Identidade visual (combinado para depois)
 | # | Item | Notas |
 |---|---|---|
-| A1 | Aplicar a logo oficial | Arquivo em `docs/brand/logo-028labs.svg` (traço preto, 1024×1024). Precisa de: versão **branca** para o topo/menu azul-marinho, recorte do símbolo para o favicon, `viewBox` recortado (há muita margem). Substitui o quadrado "028" do topo, menu, auth e favicon. |
-| A2 | Revisar paleta e contraste | Ajustar as cores para uma UX mais apropriada (hierarquia dos 3 preços, destaque do preço escolhido, estados de alerta). Conferir contraste AA. |
-| A3 | Tema escuro | Existia no original (`data-theme="dark"`). Fazer junto com A2. |
+| A1 ✅ | Aplicar a logo oficial | Arquivo em `docs/brand/logo-028labs.svg` (traço preto, 1024×1024). Precisa de: versão **branca** para o topo/menu azul-marinho, recorte do símbolo para o favicon, `viewBox` recortado (há muita margem). Substitui o quadrado "028" do topo, menu, auth e favicon. |
+| A2 ✅ | Revisar paleta e contraste | Ajustar as cores para uma UX mais apropriada (hierarquia dos 3 preços, destaque do preço escolhido, estados de alerta). Conferir contraste AA. |
+| A3 ✅ | Tema escuro | Automático, segue o tema do sistema (`prefers-color-scheme`). Sem botão para alternar; o PDF sai sempre claro. |
 
 ## B. Fluxos do original que não foram trazidos
 | # | Fluxo | Original | Maker hoje | Prio | Esf. |
