@@ -803,7 +803,8 @@ const comprasDoHistorico = mats => { const vistos = new Set(); return mats.flatM
 })).filter(k => k.preco > 0 && !vistos.has(k.materialId + k.data + k.fornecedor + k.preco) && vistos.add(k.materialId + k.data + k.fornecedor + k.preco))); };
 function progresso(txt, pct) {
   const el = document.getElementById('imp-prog'); if (!el) return;
-  el.hidden = pct == null; el.querySelector('progress').value = pct ?? 0; el.querySelector('span').textContent = txt;
+  el.hidden = pct == null && !txt; el.classList.toggle('erro', pct == null && !!txt);
+  el.querySelector('progress').hidden = pct == null; el.querySelector('progress').value = pct ?? 0; el.querySelector('span').textContent = txt;
 }
 // Exportação do app original da 028Labs ({ config, materiais, impressoras, extras, canais, pedidos }) → backup do Maker
 const doAppOriginal = o => ({ app: '028labs-maker', versao: 1,
@@ -812,7 +813,7 @@ const doAppOriginal = o => ({ app: '028labs-maker', versao: 1,
   printers: (o.impressoras || []).map(i => ({ id: i.id, nome: i.nome, potencia: i.potencia, valor_aquisicao: i.valorAquisicao, vida_util: i.vidaUtil, manutencao_mensal: i.manutencaoMensal, horas_mes: i.horasMes })),
   calculations: Array.isArray(o.pedidos) ? o.pedidos : [] });
 async function importarBackup(file) {
-  const falha = m => { progresso('', null); toast(m); }; // mensagens próprias: não passam pelo tradutor de erros
+  const falha = m => { progresso(m, null); toast(m); }; // fica escrita na tela; não passa pelo tradutor de erros
   if (file.size > 3e6) return falha('Arquivo grande demais para um backup (máx. 3 MB).');
   progresso('Lendo o arquivo…', 5);
   let b; try { b = JSON.parse(await file.text()); } catch { return falha('Arquivo inválido: não é um JSON.'); }
@@ -857,7 +858,8 @@ async function importarBackup(file) {
   } catch (e) {
     progresso('Desfazendo a importação…', 100);
     for (const t of ['calculations', 'printers', 'materials']) if (criados[t].length) await sb.from(t).delete().in('id', criados[t]);
-    return falha(`Nada foi importado. ${msgErro(e)}`);
+    const det = String(e?.message || e || '').slice(0, 160);
+    return falha(`Nada foi importado. ${msgErro(e)}${det && !msgErro(e).includes(det) ? ` (detalhe: ${det})` : ''}`);
   }
   await carregar(); render(); progresso('Pronto!', 100);
   toast(`Backup importado: ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s).`);

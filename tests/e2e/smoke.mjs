@@ -338,8 +338,9 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
     pedidos: [{ ...legado.calculations[0], produto: 'Pedido Original', materiaisItens: [{ lineId: 'l', materialId: 'mo', peso: 50 }], impressoraId: 'po' }] };
   const nO = posts.filter(p => p.table === 'calculations').length;
   page.once('dialog', d => d.accept());
+  await page.$eval('#imp-prog span', e => { e.textContent = ''; });
   await page.setInputFiles('#b-arq', { name: 'data.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
-  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(x => x.textContent.includes('1 impressora')) && !document.querySelector('#imp-prog')?.textContent.includes('Importando'));
+  await page.waitForFunction(() => document.querySelector('#imp-prog')?.textContent.includes('Pronto'));
   const po = posts.filter(p => p.table === 'calculations').slice(nO)[0]?.row, pm = posts.filter(p => p.table === 'materials').pop()?.row;
   check(po?.nome === 'Pedido Original' && po.preco > 0 && pm?.nome === 'PLA Original' && pm.preco_rolo === 80 && po.input.materiaisItens[0].materialId === pm.id, 'Backup: importa direto o arquivo exportado pelo app original');
   db.materials = db.materials.filter(m => m.nome !== 'PLA Original'); db.printers = db.printers.filter(m => m.nome !== 'A1 Original'); db.calculations = db.calculations.filter(c => c.nome !== 'Pedido Original');
@@ -350,7 +351,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.waitForSelector('text=Nada foi importado'); falharPost = null;
   erros.splice(0, erros.length, ...erros.filter(e => !e.includes('status of 400'))); // erro 400 simulado acima
   const desf = deletes.slice(nD);
-  check(desf.some(x => x.table === 'materials') && desf.some(x => x.table === 'printers') && !db.materials.some(m => m.nome === 'PLA Legado') && await page.isHidden('#imp-prog'),
+  check(desf.some(x => x.table === 'materials') && desf.some(x => x.table === 'printers') && !db.materials.some(m => m.nome === 'PLA Legado') && (await page.textContent('#imp-prog')).includes('detalhe: falha simulada'),
     'Backup: falha no meio desfaz filamentos e impressoras já gravados');
   check(erros.length === 0, 'P2: sem erros de console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   db.materials = db.materials.filter(m => m.id !== 'm2');
