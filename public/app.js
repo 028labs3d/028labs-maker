@@ -141,20 +141,37 @@ const botaoExemplos = () => S.materials.length ? '' : '<button class="btn sm" da
 // ---------- pedido: código, texto para WhatsApp e PDF ----------
 const codigo = id => id ? E.codigoPedido({ id }) : '';
 const negocio = () => String(S.settings.negocio || '').trim();
+// dados do negócio que saem no orçamento (PDF e WhatsApp): [chave, rótulo, máx., dica, tipo]
+const ORC_CAMPOS = [
+  ['documento', 'CPF ou CNPJ', 20, 'Opcional.'], ['telefone', 'WhatsApp / telefone', 30, ''],
+  ['email', 'E-mail de contato', 120, '', 'email'], ['cidade', 'Cidade / UF', 60, ''],
+  ['site', 'Instagram ou site', 120, 'Ex.: @minhaloja3d'],
+  ['prazo', 'Prazo de produção', 60, 'Ex.: 5 dias úteis após a aprovação.'],
+  ['pagamento', 'Formas de pagamento', 120, 'Ex.: Pix, cartão ou 50% de entrada.'],
+  ['validade', 'Validade do orçamento (dias)', 3, 'Padrão: 7 dias.', 'number'],
+];
+const AVISO_NEGOCIO = ' Dica: preencha os dados do seu negócio em Custos e margens.';
+const orc = k => String(S.settings.orc?.[k] ?? '').trim();
+const validadeDias = () => Math.min(365, Math.max(1, parseInt(orc('validade'), 10) || 7));
 const somarDias = (iso, n) => { const t = new Date(iso + 'T00:00:00'); t.setDate(t.getDate() + n); return t.toLocaleDateString('pt-BR'); };
-function textoWhatsApp(d, r, cod) { // *negrito* e _itálico_ do WhatsApp (adaptado do app original)
-  const neg = negocio();
+// subtotal antes do desconto e desconto efetivo (também quando o preço está travado)
+const valoresOrc = r => { const desc = r.precoBase - r.final.preco; return { subtotal: r.precoBase, desconto: desc > 0.005 ? desc : 0 }; };
+const nomesMateriais = d => [...new Set(d.materiaisItens.map(it => S.materials.find(m => m.id === it.materialId)?.nome).filter(Boolean))];
+function textoWhatsApp(d, r, cod) { // *negrito* e _itálico_ do WhatsApp
+  const neg = negocio(), v = valoresOrc(r), q = d.quantidade, prazo = orc('prazo'), pag = orc('pagamento');
   return [
-    `*ORÇAMENTO${neg ? ' ' + neg : ''}${cod ? ' nº ' + cod : ''}*`, '',
-    `📦 *Produto:* ${d.nome || 'Peça personalizada sob encomenda'}`,
-    `🔢 *Quantidade:* ${d.quantidade} unidade(s)`,
-    d.quantidade > 1 ? `🏷️ *Valor unitário:* ${fmtR(r.precoUnitarioFinal)}` : null,
-    r.freteCliente > 0 ? `🛍️ *Produtos:* ${fmtR(r.final.preco)}` : null,
-    r.freteCliente > 0 ? `🚚 *Frete:* ${fmtR(r.freteCliente)}` : null,
-    `💰 *Valor total:* ${fmtR(r.totalCliente)}`, '',
-    `📅 Validade do orçamento: até ${somarDias(d.data || hoje(), 7)}.`, '',
-    'Agradecemos o seu interesse! Será um prazer fazer parte do seu pedido. 💙',
-    neg ? '' : null, neg ? `_${neg}_` : null,
+    neg ? `*${neg}*` : null,
+    `*Orçamento${cod ? ' nº ' + cod : ''}*${d.cliente ? ` para ${d.cliente}` : ''}`, '',
+    `📦 *${d.nome || 'Peça personalizada sob encomenda'}*`,
+    `${q} × ${fmtR(v.subtotal / q)} = ${fmtR(v.subtotal)}`,
+    v.desconto ? `🏷️ Desconto: -${fmtR(v.desconto)}` : null,
+    r.freteCliente > 0 ? `🚚 Frete: ${fmtR(r.freteCliente)}` : null,
+    `💰 *Total: ${fmtR(r.totalCliente)}*`, '',
+    prazo ? `⏱️ Prazo de produção: ${prazo}` : null,
+    pag ? `💳 Pagamento: ${pag}` : null,
+    `📅 Válido até ${somarDias(d.data || hoje(), validadeDias())}`,
+    d.observacoes ? `📝 ${d.observacoes}` : null, '',
+    'Para confirmar, é só responder esta mensagem. Obrigado pela preferência! 💙',
   ].filter(l => l !== null).join('\n');
 }
 async function copiar(texto) {
@@ -164,20 +181,25 @@ async function copiar(texto) {
   }
 }
 function imprimirPdf(d, r, cod) {
-  const nomesMat = [...new Set(d.materiaisItens.map(it => S.materials.find(m => m.id === it.materialId)?.nome).filter(Boolean))];
+  const v = valoresOrc(r), q = d.quantidade, mats = nomesMateriais(d), neg = negocio();
+  const contato = ['documento', 'telefone', 'email', 'cidade', 'site'].map(orc).filter(Boolean);
+  const cond = [['Prazo de produção', orc('prazo')], ['Pagamento', orc('pagamento')], ['Validade', `${validadeDias()} dias (até ${somarDias(d.data, validadeDias())})`]].filter(c => c[1]);
+  const linha = (rot, val, cls = '') => `<tr class="${cls}"><td>${rot}</td><td class="num">${val}</td></tr>`;
   document.getElementById('print-area').innerHTML = `<div class="pdf-doc">
-    <div class="pdf-head"><div class="pdf-brand">${esc(negocio() || 'Orçamento')}</div><div class="pdf-title">Orçamento${cod ? ' nº ' + cod : ''}</div></div>
-    <div class="pdf-meta"><div><b>Data:</b> ${fmtData(d.data + 'T00:00:00')}</div><div><b>Válido até:</b> ${somarDias(d.data, 7)}</div>${d.cliente ? `<div><b>Cliente:</b> ${esc(d.cliente)}</div>` : ''}</div>
-    <div class="pdf-item"><div class="pdf-item-nome">${esc(d.nome || 'Peça sob encomenda')}</div>
-      <div class="kv"><span>Quantidade</span><b>${d.quantidade}</b></div>
-      <div class="kv"><span>Cores / materiais</span><b>${nomesMat.length ? esc(nomesMat.join(', ')) : '—'}</b></div>
-      <div class="kv"><span>Valor unitário</span><b>${fmtR(r.precoUnitarioFinal)}</b></div>
-      <div class="kv"><span>Subtotal</span><b>${fmtR(r.precoBase)}</b></div>
-      ${r.descontoComercial > 0 && !r.trava ? `<div class="kv"><span>Desconto</span><b>-${fmtR(r.descontoComercial)}</b></div>` : ''}
-      ${r.freteCliente > 0 ? `<div class="kv"><span>Frete de envio</span><b>${fmtR(r.freteCliente)}</b></div>` : ''}</div>
-    <div class="pdf-total"><span>VALOR TOTAL</span><b>${fmtR(r.totalCliente)}</b></div>
-    ${d.observacoes ? `<div class="pdf-item"><b>Observações</b><p class="pdf-obs">${esc(d.observacoes)}</p></div>` : ''}
-    <p class="pdf-foot">Orçamento sujeito a confirmação de prazo e disponibilidade de material. Validade de 7 dias a partir da emissão.</p></div>`;
+    <header class="pdf-head">
+      <div><div class="pdf-brand">${esc(neg || 'Seu negócio')}</div>${contato.map(c => `<div class="pdf-contato">${esc(c)}</div>`).join('')}</div>
+      <div class="pdf-id"><div class="pdf-title">ORÇAMENTO</div>${cod ? `<div>Nº <b>${cod}</b></div>` : ''}<div>Emissão: ${fmtData(d.data + 'T00:00:00')}</div><div>Válido até: ${somarDias(d.data, validadeDias())}</div></div>
+    </header>
+    ${d.cliente ? `<section class="pdf-cli"><span class="pdf-rot">Cliente</span><b>${esc(d.cliente)}</b></section>` : ''}
+    <table class="pdf-tab"><thead><tr><th>Descrição</th><th class="num">Qtd.</th><th class="num">Valor unit.</th><th class="num">Total</th></tr></thead>
+      <tbody><tr><td><b>${esc(d.nome || 'Peça personalizada sob encomenda')}</b><div class="pdf-sub">Impressão 3D${mats.length ? ' · ' + esc(mats.join(', ')) : ''}</div></td>
+        <td class="num">${q}</td><td class="num">${fmtR(v.subtotal / q)}</td><td class="num">${fmtR(v.subtotal)}</td></tr></tbody></table>
+    <table class="pdf-totais"><tbody>
+      ${linha('Subtotal', fmtR(v.subtotal))}${v.desconto ? linha('Desconto', '-' + fmtR(v.desconto)) : ''}${r.freteCliente > 0 ? linha('Frete', fmtR(r.freteCliente)) : ''}
+      ${linha('TOTAL', fmtR(r.totalCliente), 'pdf-total')}</tbody></table>
+    <section class="pdf-cond"><span class="pdf-rot">Condições</span>${cond.map(([k, x]) => `<div><b>${k}:</b> ${esc(x)}</div>`).join('')}</section>
+    ${d.observacoes ? `<section class="pdf-cond"><span class="pdf-rot">Observações</span><p class="pdf-obs">${esc(d.observacoes)}</p></section>` : ''}
+    <footer class="pdf-foot">Orçamento sujeito à confirmação de disponibilidade de material. Valores válidos até a data indicada.</footer></div>`;
   window.print();
 }
 const pedidoDe = id => { const c = S.calcs.find(x => x.id === id); if (!c) return null; const d = normalizeDraft(structuredClone(c.input)); if (!c.input?.data) d.data = c.created_at.slice(0, 10); return d; };
@@ -343,9 +365,11 @@ const views = {
   config() {
     const c = cfg(), pro = isPro(), somaCfg = E.somaPercentuais(c, Math.max(0, ...canais().map(E.maiorComissaoCanal)));
     return `<div class="main-head"><h1>Custos e margens</h1></div>
-    <form data-form="negocio" class="card row" novalidate>
-      <div><label for="n-neg">Nome do seu negócio <span class="hint">Aparece no texto do WhatsApp e no PDF do orçamento.</span></label><input id="n-neg" name="negocio" maxlength="80" value="${esc(S.settings.negocio || '')}"></div>
-      <button class="btn" type="submit">Salvar</button></form>
+    <form data-form="negocio" class="card" novalidate><h3>Dados do seu negócio</h3>
+      <p class="muted">Aparecem no PDF e no texto do WhatsApp dos orçamentos.</p>
+      <div class="grid g3"><div><label for="n-neg">Nome do negócio</label><input id="n-neg" name="negocio" maxlength="80" value="${esc(S.settings.negocio || '')}"></div>
+      ${ORC_CAMPOS.map(([k, l, max, h, t]) => `<div><label for="n-${k}">${l}${h ? `<span class="hint">${h}</span>` : ''}</label><input id="n-${k}" name="${k}" ${t === 'number' ? 'type="number" min="1" max="365" step="1" inputmode="numeric"' : `type="${t || 'text'}" maxlength="${max}"`} value="${esc(orc(k))}"></div>`).join('')}</div>
+      <button class="btn mt" type="submit">Salvar</button></form>
     ${S.printers.length ? `<form data-form="impPadrao" class="card row" novalidate>
       <div><label for="n-imp">Impressora padrão dos novos orçamentos</label><select id="n-imp" name="impressoraPadraoId">${S.printers.map(i => `<option value="${esc(i.id)}"${i.id === S.settings.impressoraPadraoId ? ' selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></div>
       <button class="btn" type="submit">Salvar</button></form>` : ''}
@@ -680,9 +704,9 @@ const actions = {
   },
   async whats(b) {
     const id = b.dataset.id, d = id ? pedidoDe(id) : S.draft, cod = codigo(id || S.editId);
-    toast(await copiar(textoWhatsApp(d, calcular(d), cod)) ? 'Texto copiado. Cole na conversa do WhatsApp.' : 'Não foi possível copiar neste navegador.');
+    toast(await copiar(textoWhatsApp(d, calcular(d), cod)) ? `Texto copiado. Cole na conversa do WhatsApp.${negocio() ? '' : AVISO_NEGOCIO}` : 'Não foi possível copiar neste navegador.');
   },
-  pdf(b) { const id = b.dataset.id, d = id ? pedidoDe(id) : S.draft; imprimirPdf(d, calcular(d), codigo(id || S.editId)); },
+  pdf(b) { const id = b.dataset.id, d = id ? pedidoDe(id) : S.draft; if (!negocio()) toast(AVISO_NEGOCIO.trim()); imprimirPdf(d, calcular(d), codigo(id || S.editId)); },
   async 'rm-calc'(b) {
     if (!confirm('Excluir este cálculo?')) return;
     ok(await sb.from('calculations').delete().eq('id', b.dataset.id));
@@ -756,7 +780,11 @@ const forms = {
     toast(fd.get('atualizar') ? 'Compra registrada e preço do filamento atualizado.' : 'Compra registrada.'); render();
   },
   async impPadrao(fd) { const id = String(fd.get('impressoraPadraoId') || ''); if (!S.printers.some(i => i.id === id)) return; S.settings.impressoraPadraoId = id; await salvarSettings(); toast('Impressora padrão salva.'); },
-  async negocio(fd) { S.settings.negocio = String(fd.get('negocio') || '').trim().slice(0, 80); await salvarSettings(); toast('Nome do negócio salvo.'); },
+  async negocio(fd) {
+    S.settings.negocio = String(fd.get('negocio') || '').trim().slice(0, 80);
+    S.settings.orc = Object.fromEntries(ORC_CAMPOS.map(([k, , max]) => [k, String(fd.get(k) || '').trim().slice(0, max)]));
+    await salvarSettings(); toast('Dados do negócio salvos.');
+  },
   async params(fd) {
     const params = {};
     PARAMS.forEach(([k, , t]) => { const v = num(fd.get(k)); params[k] = t === 'pct' ? Math.min(v, 95) / 100 : v; });

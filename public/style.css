@@ -35,7 +35,12 @@ p { margin: 0 0 1em; }
 .btn.sm { padding: .35em .75em; font-size: .85rem; }
 .btn.link { background: none; color: var(--blue); padding: 0; border: 0; font-weight: 500; }
 label { display: block; font-weight: 600; font-size: .85rem; color: var(--head); margin-bottom: .25em; }
-.hint { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; margin-top: .2em; }
+.hint { display: inline-flex; position: relative; vertical-align: middle; margin-left: .35em; cursor: help; font-weight: 400; outline: none; }
+.hint .q { width: 1.2em; height: 1.2em; border-radius: 50%; border: 1px solid var(--muted); color: var(--muted); font-size: .7rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.hint:hover .q, .hint:focus .q { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.hint .tip { position: absolute; left: 0; bottom: calc(100% + 6px); width: max-content; max-width: min(260px, 75vw); background: var(--navy); color: #fff; font-size: .78rem; line-height: 1.35; padding: 6px 10px; border-radius: 8px; box-shadow: var(--shadow); z-index: 20; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.hint.dir .tip { left: auto; right: 0; }
+.hint:hover .tip, .hint:focus .tip { opacity: 1; }
 input, select, textarea { width: 100%; font: inherit; padding: .55em .7em; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--graphite); }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--blue); outline-offset: 0; border-color: var(--blue); }
 textarea { min-height: 110px; resize: vertical; }
@@ -185,16 +190,26 @@ td.acoes { white-space: nowrap; }
   body { background: #fff; }
   body > *:not(#print-area) { display: none !important; }
   #print-area { display: block; color: #111; font-size: 12pt; }
-  .pdf-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--navy); padding-bottom: 8px; margin-bottom: 12px; }
-  .pdf-brand { font-size: 18pt; font-weight: 700; color: #0b1f3a; }
-  .pdf-title { font-weight: 600; }
-  .pdf-meta { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 14px; }
-  .pdf-item { border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
-  .pdf-item-nome { font-weight: 700; margin-bottom: 6px; }
-  .pdf-item .kv { display: flex; justify-content: space-between; padding: 2px 0; }
-  .pdf-total { display: flex; justify-content: space-between; font-size: 15pt; font-weight: 700; background: #eef2f8; padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; }
-  .pdf-obs { white-space: pre-wrap; margin: 4px 0 0; }
-  .pdf-foot { font-size: 9pt; color: #555; }
+  .pdf-doc { font-family: Poppins, Arial, sans-serif; font-size: 10.5pt; color: #1b2430; }
+  .pdf-head { display: flex; justify-content: space-between; gap: 24px; border-bottom: 3px solid #0b1f3a; padding-bottom: 12px; margin-bottom: 16px; }
+  .pdf-brand { font-size: 18pt; font-weight: 700; color: #0b1f3a; margin-bottom: 4px; }
+  .pdf-contato { font-size: 9pt; color: #4a5563; }
+  .pdf-id { text-align: right; font-size: 9.5pt; }
+  .pdf-title { font-size: 16pt; font-weight: 700; letter-spacing: .08em; color: #2563eb; }
+  .pdf-rot { display: block; font-size: 8pt; text-transform: uppercase; letter-spacing: .08em; color: #6b7480; margin-bottom: 2px; }
+  .pdf-cli { margin-bottom: 14px; }
+  .pdf-tab, .pdf-totais { width: 100%; border-collapse: collapse; }
+  .pdf-tab th { background: #0b1f3a; color: #fff; text-align: left; font-size: 9pt; font-weight: 600; padding: 7px 10px; }
+  .pdf-tab td { border-bottom: 1px solid #d9dee6; padding: 9px 10px; vertical-align: top; }
+  .pdf-tab .num, .pdf-totais .num { text-align: right; white-space: nowrap; }
+  .pdf-sub { font-size: 8.5pt; color: #6b7480; margin-top: 2px; }
+  .pdf-totais { width: 50%; margin: 10px 0 18px auto; }
+  .pdf-totais td { padding: 4px 10px; }
+  .pdf-totais .pdf-total td { background: #0b1f3a; color: #fff; font-size: 13pt; font-weight: 700; padding: 8px 10px; }
+  .pdf-cond { border-top: 1px solid #d9dee6; padding-top: 10px; margin-bottom: 12px; line-height: 1.6; }
+  .pdf-obs { white-space: pre-wrap; margin: 0; }
+  .pdf-foot { margin-top: 24px; font-size: 8pt; color: #6b7480; text-align: center; }
+  .pdf-tab th, .pdf-totais .pdf-total td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 /* tema escuro: [data-theme=dark] é definido por theme.js (escolha do usuário ou sistema) */

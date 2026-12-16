@@ -144,7 +144,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   // WhatsApp e PDF
   await page.click('#calc-result [data-action=whats]'); await page.waitForTimeout(200);
   const zap = await page.evaluate(() => navigator.clipboard.readText());
-  check(zap.startsWith('*ORÇAMENTO') && zap.includes('Vaso teste') && zap.replace(/\u00a0/g, ' ').includes('R$ 71,60') && /nº [A-Z0-9]{6}/.test(zap), `[${vp.nome}] WhatsApp: texto com código, produto e valor travado`);
+  check(/^\*Orçamento nº [A-Z0-9]{6}\* para Ana Cliente/.test(zap) && zap.includes('Vaso teste') && zap.replace(/\u00a0/g, ' ').includes('R$ 71,60') && /nº [A-Z0-9]{6}/.test(zap), `[${vp.nome}] WhatsApp: texto com código, produto e valor travado`);
   await page.evaluate(() => { window.print = () => { window.__impresso = true; }; });
   await page.click('#calc-result [data-action=pdf]');
   check(await page.evaluate(() => window.__impresso) && (await page.textContent('#print-area')).includes('Ana Cliente'), `[${vp.nome}] PDF: monta o documento com o cliente e abre a impressão`);
@@ -229,6 +229,24 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
   const ml = patches.filter(p => p.table === 'user_settings').pop()?.row.config.canais.find(c => c.id === 'canal-mercadolivre');
   check(ml && ml.faixas[0].comissao === 0.1 && ml.faixas.length === 2 && ml.cor === '#00a650', 'P2: editor de faixas salva comissão e cor do canal');
+  // dicas "?" com balão, dados do negócio, PDF e WhatsApp de orçamento
+  const dica = page.locator('label[for=n-prazo] .hint');
+  check(await dica.locator('.q').textContent() === '?' && (await dica.locator('.tip').textContent()).includes('dias úteis'), 'Dicas: texto vira "?" com balão');
+  await dica.hover(); await page.waitForTimeout(200);
+  check(await dica.locator('.tip').evaluate(e => getComputedStyle(e).opacity) === '1', 'Dicas: balão aparece ao passar o mouse');
+  await page.fill('#n-neg', 'Loja Teste 3D'); await page.fill('#n-telefone', '(27) 99999-0000');
+  await page.fill('#n-prazo', '5 dias úteis'); await page.fill('#n-pagamento', 'Pix'); await page.fill('#n-validade', '10');
+  await page.click('[data-form=negocio] [type=submit]'); await page.waitForTimeout(300);
+  const neg = patches.filter(p => p.table === 'user_settings').pop()?.row.config;
+  check(neg?.negocio === 'Loja Teste 3D' && neg?.orc?.prazo === '5 dias úteis' && neg?.orc?.validade === '10', 'Orçamento: dados do negócio são salvos');
+  await page.goto(base + '/app.html#/historico'); await page.waitForSelector('[data-action=whats][data-id]');
+  await page.click('[data-action=whats][data-id] >> nth=0'); await page.waitForTimeout(200);
+  const zap2 = await page.evaluate(() => navigator.clipboard.readText());
+  check(zap2.startsWith('*Loja Teste 3D*') && zap2.includes('Prazo de produção: 5 dias úteis') && zap2.includes('Pagamento: Pix'), 'Orçamento: WhatsApp com nome do negócio, prazo e pagamento');
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.click('[data-action=pdf][data-id] >> nth=0');
+  const pdfT = await page.textContent('#print-area');
+  check(pdfT.includes('Loja Teste 3D') && pdfT.includes('(27) 99999-0000') && pdfT.includes('10 dias') && await page.locator('#print-area .pdf-tab tbody tr').count() === 1, 'Orçamento: PDF com nome, contato, tabela e validade');
   // admin: copiar link de convite
   await page.goto(base + '/app.html#/admin'); await page.click('[data-action=copiar-convite]'); await page.waitForTimeout(200);
   check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/auth?convite=ABC123', 'P2: admin copia o link de convite');
