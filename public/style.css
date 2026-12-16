@@ -63,6 +63,9 @@ input[type=checkbox], input[type=radio] { width: auto; margin-right: .4em; }
 .alert.info { background: var(--blue-soft); color: var(--head); }
 .badge { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .03em; padding: .15em .6em; border-radius: 999px; background: var(--blue-soft); color: var(--blue-2); text-transform: uppercase; }
 .badge.pro { background: var(--navy); color: #fff; }
+.imp-prog { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: .9rem; }
+.imp-prog[hidden] { display: none; }
+.imp-prog progress { flex: 1; max-width: 320px; height: 10px; accent-color: var(--blue); }
 .comp-ml tr.melhor td { background: var(--ok-soft); font-weight: 600; }
 .comp-ml .badge { background: var(--ok); color: #fff; }
 .badge.beta { background: #ede9fe; color: #5b21b6; }

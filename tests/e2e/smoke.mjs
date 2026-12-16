@@ -33,12 +33,19 @@ const rpc = {
   admin_list_invites: [], admin_list_feedback: [{ id: 'f', email: '<b>x@y</b>', kind: 'problema', message: '<img src=x onerror=alert(1)>', page: 'calc', created_at: '2026-12-01T00:00:00Z' }],
 };
 const posts = [], patches = [];
+const deletes = []; let falharPost = null;
 async function supabaseMock(route) {
   const req = route.request(), u = new URL(req.url()), [, , , table] = u.pathname.split('/');
   const single = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
   const json = (b, s = 200) => route.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
   if (u.pathname.startsWith('/rest/v1/rpc/')) return json(rpc[u.pathname.split('/').pop()] ?? null);
   if (req.method() === 'GET') { const rows = db[table] || []; return json(single ? rows[0] : rows); }
+  if (req.method() === 'DELETE') {
+    const ids = (u.searchParams.get('id') || '').replace(/^in\.\(|\)$/g, '').replace(/^eq\./, '').split(',');
+    deletes.push({ table, ids }); db[table] = (db[table] || []).filter(r => !ids.includes(r.id));
+    return json([]);
+  }
+  if (req.method() === 'POST' && falharPost === table) return json({ code: '23514', message: 'falha simulada' }, 400);
   if (req.method() === 'POST') {
     const rows = [].concat(JSON.parse(req.postData())).map(b => ({ id: table[0] + posts.length + Math.random().toString(36).slice(2, 6), created_at: new Date().toISOString(), ...b }));
     rows.forEach(row => { posts.push({ table, row }); db[table].unshift(row); });
@@ -310,6 +317,41 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const imp = posts.filter(p => p.table === 'materials').slice(nAntes)[0]?.row, impCalc = posts.filter(p => p.table === 'calculations').pop()?.row;
   check(imp?.nome === 'Importado' && !('user_id' in imp) && imp.id !== 'velho' && impCalc?.nome === 'Calc importado' && impCalc.input.materiaisItens[0].materialId === imp.id, 'P3: importar backup insere só colunas conhecidas e remapeia o filamento');
   db.materials = db.materials.filter(m => m.nome !== 'Importado'); db.calculations = db.calculations.filter(c => c.nome !== 'Calc importado');
+  // backup no formato do app original (pedidos sem "input", tempo em horas, histórico de compras nos filamentos)
+  const legado = { app: '028labs-maker', versao: 1, settings: { canais: [{ id: 'canal-fisica', nome: 'Física', comissao: 0, faixas: [{ de: 0, comissao: 0, taxaFixa: 0 }] }] },
+    materials: [{ id: 'mx', nome: 'PLA Legado', tipo: 'PLA', marca: 'X', peso_rolo: 1000, preco_rolo: 92, fornecedor: 'Loja', historico: [{ data: '2026-08-07', fornecedor: 'Shopee', precoRolo: 139.99 }, { data: '2026-08-07', fornecedor: 'Shopee', precoRolo: 139.99 }] }],
+    printers: [{ id: 'px', nome: 'A1 Legado', potencia: 100, valor_aquisicao: 2799, vida_util: 8000, manutencao_mensal: 45, horas_mes: 150, modelo: 'A1' }],
+    calculations: [{ id: 'cx', numero: 1, data: '2026-09-20', cliente: 'Bruno', produto: 'Esfera Legada', quantidade: 1, materiaisItens: [{ lineId: 'l', materialId: 'mx', peso: 290 }], impressoraId: 'px', tempoImpressao: 14.5333, canalVendaId: 'canal-fisica', categoriaVenda: null, status: 'Orçamento', precoTravado: null }] };
+  const nC = posts.filter(p => p.table === 'calculations').length;
+  page.once('dialog', d => d.accept());
+  await page.setInputFiles('#b-arq', { name: 'legado.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legado)) });
+  await page.waitForFunction(() => document.body.textContent.includes('Backup importado: 1 filamento(s), 1 impressora'));
+  const leg = posts.filter(p => p.table === 'calculations').slice(nC)[0]?.row, legSet = patches.filter(p => p.table === 'user_settings').pop()?.row.config;
+  check(leg?.nome === 'Esfera Legada' && leg.preco > 0 && leg.custo_total > 0 && leg.input.horas === 14 && leg.input.minutos === 32 && leg.input.cliente === 'Bruno' && !('produto' in leg.input),
+    'Backup: aceita pedidos no formato do app original e recalcula preço e custo');
+  check(legSet?.compras?.filter(k => k.fornecedor === 'Shopee').length === 1 && (await page.textContent('#imp-prog')).includes('Pronto'), 'Backup: histórico do filamento vira compras sem repetir e o progresso termina em "Pronto"');
+  db.materials = db.materials.filter(m => m.nome !== 'PLA Legado'); db.printers = db.printers.filter(m => m.nome !== 'A1 Legado'); db.calculations = db.calculations.filter(c => c.nome !== 'Esfera Legada');
+  // arquivo exportado pelo app original da 028Labs (config, materiais, impressoras, pedidos)
+  const original = { config: { precoKWh: 1.2 }, extras: [], canais: legado.settings.canais,
+    materiais: [{ id: 'mo', nome: 'PLA Original', tipo: 'PLA', marca: 'Y', pesoRolo: 1000, precoRolo: 80, historico: [] }],
+    impressoras: [{ id: 'po', nome: 'A1 Original', potencia: 100, valorAquisicao: 2799, vidaUtil: 8000, manutencaoMensal: 45, horasMes: 150 }],
+    pedidos: [{ ...legado.calculations[0], produto: 'Pedido Original', materiaisItens: [{ lineId: 'l', materialId: 'mo', peso: 50 }], impressoraId: 'po' }] };
+  const nO = posts.filter(p => p.table === 'calculations').length;
+  page.once('dialog', d => d.accept());
+  await page.setInputFiles('#b-arq', { name: 'data.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(x => x.textContent.includes('1 impressora')) && !document.querySelector('#imp-prog')?.textContent.includes('Importando'));
+  const po = posts.filter(p => p.table === 'calculations').slice(nO)[0]?.row, pm = posts.filter(p => p.table === 'materials').pop()?.row;
+  check(po?.nome === 'Pedido Original' && po.preco > 0 && pm?.nome === 'PLA Original' && pm.preco_rolo === 80 && po.input.materiaisItens[0].materialId === pm.id, 'Backup: importa direto o arquivo exportado pelo app original');
+  db.materials = db.materials.filter(m => m.nome !== 'PLA Original'); db.printers = db.printers.filter(m => m.nome !== 'A1 Original'); db.calculations = db.calculations.filter(c => c.nome !== 'Pedido Original');
+  // falha no meio: desfaz o que foi criado e avisa que nada foi importado
+  falharPost = 'calculations'; const nD = deletes.length;
+  page.once('dialog', d => d.accept());
+  await page.setInputFiles('#b-arq', { name: 'legado.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legado)) });
+  await page.waitForSelector('text=Nada foi importado'); falharPost = null;
+  erros.splice(0, erros.length, ...erros.filter(e => !e.includes('status of 400'))); // erro 400 simulado acima
+  const desf = deletes.slice(nD);
+  check(desf.some(x => x.table === 'materials') && desf.some(x => x.table === 'printers') && !db.materials.some(m => m.nome === 'PLA Legado') && await page.isHidden('#imp-prog'),
+    'Backup: falha no meio desfaz filamentos e impressoras já gravados');
   check(erros.length === 0, 'P2: sem erros de console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   db.materials = db.materials.filter(m => m.id !== 'm2');
   await ctx.close();

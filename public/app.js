@@ -448,7 +448,8 @@ const views = {
     <div class="card"><h3>Backup dos seus dados</h3>
       <p class="small muted">Baixe um arquivo com filamentos, impressoras, orçamentos e configurações. Importar <b>adiciona</b> os registros do arquivo à sua conta e substitui as configurações.</p>
       <div class="row"><button class="btn ghost" data-action="backup">Baixar backup (JSON)</button>
-        <div><label for="b-arq">Importar backup</label><input id="b-arq" type="file" accept="application/json,.json" data-backup></div></div></div>
+        <div><label for="b-arq">Importar backup</label><input id="b-arq" type="file" accept="application/json,.json" data-backup></div></div>
+      <div id="imp-prog" class="imp-prog" role="status" aria-live="polite" hidden><progress max="100" value="0"></progress><span></span></div></div>
     <div class="card row"><div><h3>Aparência</h3><p class="small muted">Escolha o tema claro ou escuro. Vale para este navegador.</p></div><button type="button" class="btn ghost" data-theme-toggle>Tema</button></div>
     <div class="card"><h3>Plano atual: ${planBadge()}</h3>
       ${isPro() ? `<p>Você tem acesso a todos os recursos Pro${p.plan_expires_at ? ` até ${fmtData(p.plan_expires_at)}` : ''}.${p.is_beta ? ' Obrigado por testar o beta!' : ''}</p>`
@@ -786,27 +787,80 @@ const actions = {
 };
 
 // Importa um backup: só colunas conhecidas, ids novos e referências (filamento/impressora) remapeadas.
+// Pedido no formato do app original (campos soltos, sem "input"): vira o rascunho do Maker.
+function pedidoImportado(c) {
+  const x = c.input && typeof c.input === 'object' ? { ...c.input } : { ...c };
+  x.nome = String(x.nome || x.produto || c.nome || 'Orçamento importado').slice(0, 120);
+  if (x.horas == null && x.minutos == null && x.dias == null && num(x.tempoImpressao) > 0) {
+    const min = Math.round(num(x.tempoImpressao) * 60); x.horas = Math.floor(min / 60); x.minutos = min % 60;
+  }
+  delete x.produto; delete x.tempoImpressao; delete x.id; delete x.numero; delete x.materialId; delete x.peso;
+  return normalizeDraft(x);
+}
+// Histórico de compras dos filamentos do app original vira o registro de compras (sem repetições).
+const comprasDoHistorico = mats => { const vistos = new Set(); return mats.flatMap(m => (Array.isArray(m.historico) ? m.historico : []).map(h => ({
+  id: uid(), materialId: m.id, data: /^\d{4}-\d{2}-\d{2}$/.test(h.data) ? h.data : hoje(), fornecedor: String(h.fornecedor || '').slice(0, 60), peso: num(m.peso_rolo) || 1000, preco: num(h.precoRolo),
+})).filter(k => k.preco > 0 && !vistos.has(k.materialId + k.data + k.fornecedor + k.preco) && vistos.add(k.materialId + k.data + k.fornecedor + k.preco))); };
+function progresso(txt, pct) {
+  const el = document.getElementById('imp-prog'); if (!el) return;
+  el.hidden = pct == null; el.querySelector('progress').value = pct ?? 0; el.querySelector('span').textContent = txt;
+}
+// Exportação do app original da 028Labs ({ config, materiais, impressoras, extras, canais, pedidos }) → backup do Maker
+const doAppOriginal = o => ({ app: '028labs-maker', versao: 1,
+  settings: { params: o.config || {}, extras: Array.isArray(o.extras) ? o.extras : [], ...(Array.isArray(o.canais) ? { canais: o.canais } : {}) },
+  materials: (o.materiais || []).map(m => ({ id: m.id, nome: m.nome, tipo: m.tipo || '', marca: m.marca || '', peso_rolo: m.pesoRolo, preco_rolo: m.precoRolo, historico: m.historico })),
+  printers: (o.impressoras || []).map(i => ({ id: i.id, nome: i.nome, potencia: i.potencia, valor_aquisicao: i.valorAquisicao, vida_util: i.vidaUtil, manutencao_mensal: i.manutencaoMensal, horas_mes: i.horasMes })),
+  calculations: Array.isArray(o.pedidos) ? o.pedidos : [] });
 async function importarBackup(file) {
-  if (file.size > 3e6) throw new Error('Arquivo grande demais para um backup (máx. 3 MB).');
-  let b; try { b = JSON.parse(await file.text()); } catch { throw new Error('Arquivo inválido: não é um JSON.'); }
-  if (b?.app !== '028labs-maker' || !Array.isArray(b.materials) || !Array.isArray(b.printers) || !Array.isArray(b.calculations)) throw new Error('Este arquivo não é um backup do 028Labs Maker.');
-  if (!confirm(`Importar ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s)? As configurações atuais serão substituídas.`)) return;
+  const falha = m => { progresso('', null); toast(m); }; // mensagens próprias: não passam pelo tradutor de erros
+  if (file.size > 3e6) return falha('Arquivo grande demais para um backup (máx. 3 MB).');
+  progresso('Lendo o arquivo…', 5);
+  let b; try { b = JSON.parse(await file.text()); } catch { return falha('Arquivo inválido: não é um JSON.'); }
+  if (b && !b.app && Array.isArray(b.materiais) && Array.isArray(b.pedidos)) b = doAppOriginal(b);
+  if (b?.app !== '028labs-maker' || !Array.isArray(b.materials) || !Array.isArray(b.printers) || !Array.isArray(b.calculations)) return falha('Este arquivo não é um backup do 028Labs Maker nem uma exportação da calculadora 028Labs.');
+  if (!confirm(`Importar ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s)? As configurações atuais serão substituídas.`)) return progresso('', null);
   const pick = (r, ks) => Object.fromEntries(ks.filter(k => r[k] != null).map(k => [k, r[k]]));
-  const inserir = async (t, rows, ks) => { const map = {}; for (const r of rows) { const n = ok(await sb.from(t).insert(pick(r, ks)).select('id').single()); map[r.id] = n.id; } return map; };
-  const mapM = await inserir('materials', b.materials, ['nome', 'tipo', 'marca', 'peso_rolo', 'preco_rolo']);
-  const mapP = await inserir('printers', b.printers, ['nome', 'potencia', 'valor_aquisicao', 'vida_util', 'manutencao_mensal', 'horas_mes']);
-  if (b.settings && typeof b.settings === 'object' && !Array.isArray(b.settings)) {
-    S.settings = { ...b.settings, compras: (Array.isArray(b.settings.compras) ? b.settings.compras : []).map(k => ({ ...k, materialId: mapM[k.materialId] || k.materialId })) };
-    if (mapP[S.settings.impressoraPadraoId]) S.settings.impressoraPadraoId = mapP[S.settings.impressoraPadraoId];
-    await salvarSettings();
+  const settingsB = b.settings && typeof b.settings === 'object' && !Array.isArray(b.settings) ? { ...b.settings } : null;
+  const criados = { calculations: [], printers: [], materials: [] };
+  try {
+    // 1) monta os orçamentos e recalcula preço/custo/lucro com os dados do próprio backup, antes de gravar
+    progresso('Conferindo os orçamentos…', 15);
+    const antes = { settings: S.settings, materials: S.materials, printers: S.printers };
+    let calcs;
+    try {
+      if (settingsB) S.settings = settingsB;
+      S.materials = b.materials; S.printers = b.printers;
+      calcs = b.calculations.map(c => { const d = pedidoImportado(c), r = calcular(d);
+        return { d, row: { nome: d.nome.trim() || 'Orçamento importado', quantidade: d.quantidade, categoria: r.categoria, custo_total: r2(r.custoTotal), preco: r2(r.final.preco), lucro: r2(r.final.lucro) } }; });
+    } finally { Object.assign(S, antes); }
+    // 2) grava em lotes; se algo falhar, apaga o que este import criou
+    const lote = async (t, rows) => rows.length ? ok(await sb.from(t).insert(rows).select('id')) : [];
+    progresso(`Importando ${b.materials.length} filamento(s)…`, 35);
+    const novosM = await lote('materials', b.materials.map(r => pick(r, ['nome', 'tipo', 'marca', 'peso_rolo', 'preco_rolo'])));
+    criados.materials = novosM.map(x => x.id);
+    const mapM = Object.fromEntries(b.materials.map((r, k) => [r.id, novosM[k].id]));
+    progresso(`Importando ${b.printers.length} impressora(s)…`, 55);
+    const novosP = await lote('printers', b.printers.map(r => pick(r, ['nome', 'potencia', 'valor_aquisicao', 'vida_util', 'manutencao_mensal', 'horas_mes'])));
+    criados.printers = novosP.map(x => x.id);
+    const mapP = Object.fromEntries(b.printers.map((r, k) => [r.id, novosP[k].id]));
+    progresso(`Importando ${calcs.length} orçamento(s)…`, 75);
+    const novosC = await lote('calculations', calcs.map(({ d, row }) => ({ ...row, input: { ...d, impressoraId: mapP[d.impressoraId] || '',
+      materiaisItens: d.materiaisItens.map(it => ({ ...it, materialId: mapM[it.materialId] || '' })) } })));
+    criados.calculations = novosC.map(x => x.id);
+    if (settingsB) {
+      progresso('Salvando as configurações…', 90);
+      const compras = [...(Array.isArray(settingsB.compras) ? settingsB.compras : []), ...comprasDoHistorico(b.materials)].slice(0, 200);
+      S.settings = { ...settingsB, compras: compras.map(k => ({ ...k, materialId: mapM[k.materialId] || k.materialId })) };
+      if (mapP[S.settings.impressoraPadraoId]) S.settings.impressoraPadraoId = mapP[S.settings.impressoraPadraoId];
+      await salvarSettings();
+    }
+  } catch (e) {
+    progresso('Desfazendo a importação…', 100);
+    for (const t of ['calculations', 'printers', 'materials']) if (criados[t].length) await sb.from(t).delete().in('id', criados[t]);
+    return falha(`Nada foi importado. ${msgErro(e)}`);
   }
-  for (const c of b.calculations) {
-    const input = c.input && typeof c.input === 'object' ? { ...c.input } : {};
-    input.impressoraId = mapP[input.impressoraId] || '';
-    input.materiaisItens = (Array.isArray(input.materiaisItens) ? input.materiaisItens : []).map(it => ({ ...it, materialId: mapM[it.materialId] || '' }));
-    ok(await sb.from('calculations').insert({ ...pick(c, ['nome', 'quantidade', 'categoria', 'custo_total', 'preco', 'lucro']), input }));
-  }
-  await carregar(); toast('Backup importado.'); render();
+  await carregar(); render(); progresso('Pronto!', 100);
+  toast(`Backup importado: ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s).`);
 }
 const forms = {
   async compra(fd) {
