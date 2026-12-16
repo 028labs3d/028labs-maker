@@ -247,6 +247,12 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.click('[data-action=pdf][data-id] >> nth=0');
   const pdfT = await page.textContent('#print-area');
   check(pdfT.includes('Loja Teste 3D') && pdfT.includes('(27) 99999-0000') && pdfT.includes('10 dias') && await page.locator('#print-area .pdf-tab tbody tr').count() === 1, 'Orçamento: PDF com nome, contato, tabela e validade');
+  await page.goto(base + '/app.html#/config');
+  await page.click('[data-action=editar-canal][data-id=canal-mercadolivre-premium]');
+  await page.fill('#f-fretea', '79'); await page.fill('#f-fretev', '19.9');
+  await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
+  const prem = patches.filter(p => p.table === 'user_settings').pop()?.row.config.canais.find(c => c.id === 'canal-mercadolivre-premium');
+  check(prem?.freteVendedor === 19.9 && prem?.freteAPartir === 79 && prem?.comissao === 0.17, 'ML: envio padrão do canal é salvo no Premium');
   // admin: copiar link de convite
   await page.goto(base + '/app.html#/admin'); await page.click('[data-action=copiar-convite]'); await page.waitForTimeout(200);
   check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/auth?convite=ABC123', 'P2: admin copia o link de convite');
@@ -257,7 +263,25 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(off && !(await page.isVisible('#net-banner')), 'P2: aviso fixo de sem internet aparece e some');
   // P3: seletor de marketplace no cartão, seções recolhíveis, compras, impressora padrão, feedback, backup
   await page.goto(base + '/app.html#/calc');
-  check(await page.locator('.cat-ecommerce select.cat-select option').count() === 2, 'P3: cartão do marketplace tem seletor (Shopee / Mercado Livre)');
+  check(await page.locator('.cat-ecommerce select.cat-select option').count() === 3, 'P3: cartão do marketplace tem seletor (Shopee / ML Clássico / ML Premium)');
+  // Mercado Livre Clássico × Premium: taxas próprias, envio pago pelo vendedor e comparação
+  await page.selectOption('.cat-ecommerce select.cat-select', 'canal-mercadolivre');
+  await page.check('input[name=categoriaVenda][value=ecommerce]'); await page.waitForTimeout(150);
+  const precoCl = await page.textContent('.cat-ecommerce .p');
+  check((await page.textContent('.cat-ecommerce')).includes('10,0%'), 'ML: Clássico usa a comissão própria (editada para 10% no teste P2)');
+  await page.selectOption('.cat-ecommerce select.cat-select', 'canal-mercadolivre-premium'); await page.waitForTimeout(150);
+  check((await page.textContent('.cat-ecommerce')).includes('17,0%') && await page.textContent('.cat-ecommerce .p') !== precoCl && await page.inputValue('#c-nome') === 'P2', 'ML: Premium recalcula com a comissão própria sem perder os dados');
+  const comp = page.locator('table.comp-ml tbody tr');
+  check(await comp.count() === 2 && (await page.textContent('table.comp-ml tr.melhor')).includes('Clássico'), 'ML: comparação no mesmo preço aponta o Clássico com maior lucro');
+  const moAntes = await page.inputValue('#c-mo');
+  await page.fill('#c-mo', '300'); await page.fill('#c-fretev', '22'); await page.waitForTimeout(150);
+  await page.click('#det-preco > summary');
+  const det = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
+  const precoAnuncio = await page.$eval('.cat-ecommerce .p', e => parseFloat(e.textContent.replace(/[^0-9,]/g, '').replace(',', '.')));
+  check(precoAnuncio >= 79 && det.includes('Envio pago por você') && !det.includes('Tarifa fixa'), 'ML: envio informado no orçamento entra no cálculo (anúncio acima de R$ 79)');
+  check(det.includes('Custo total da operação') && det.includes('Comissão Mercado Livre Premium'), 'ML: detalhamento mostra comissão do canal e custo total da operação');
+  await page.fill('#c-fretev', ''); await page.fill('#c-mo', moAntes); await page.click('#det-preco > summary');
+  await page.check('input[name=categoriaVenda][value=social]'); await page.waitForTimeout(100);
   await page.selectOption('.cat-ecommerce select.cat-select', 'canal-shopee');
   check((await page.textContent('.cat-ecommerce')).includes('20,0%'), 'P3: trocar o marketplace no cartão recalcula as taxas');
   await page.click('details[data-sec=venda] > summary'); await page.waitForTimeout(50);
@@ -309,6 +333,20 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(achou === 0 && erros.length === 0, `segurança: números forjados no orçamento, nas configurações e nas compras não viram HTML${erros.length ? ': ' + erros.join(' | ') : ''}`);
   db.calculations = calcsAntes; db.user_settings = settingsAntes;
   await ctx.close();
+}
+{ // canais salvos antes da divisão Clássico/Premium continuam com as taxas do usuário
+  const antes = db.user_settings;
+  db.user_settings = [{ config: { canais: [{ id: 'canal-shopee', nome: 'Shopee', comissao: 0.2, faixas: [{ de: 0, comissao: 0.2, taxaFixa: 4.5 }] }, { id: 'canal-mercadolivre', nome: 'Mercado Livre', comissao: 0.16, faixas: [{ de: 0, comissao: 0.16, taxaFixa: 6.5 }] }] } }];
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await page.route('https://test.supabase.co/**', supabaseMock);
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test';" }));
+  await page.goto(base + '/auth.html');
+  await page.evaluate(uid => localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer',
+    expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
+  await page.goto(base + '/app.html#/config'); await page.waitForSelector('[data-action=editar-canal]');
+  const tab = await page.textContent('#view');
+  check(tab.includes('Mercado Livre Clássico') && tab.includes('Mercado Livre Premium') && tab.includes('16,0%') && await page.locator('[data-action=editar-canal]').count() === 3, 'ML: canais antigos viram Clássico (taxas preservadas) + Premium');
+  db.user_settings = antes; await ctx.close();
 }
 { // Conta nova, vazia: botão "Começar com exemplos"
   db.materials = []; db.printers = []; db.user_settings = [{ config: {} }];
