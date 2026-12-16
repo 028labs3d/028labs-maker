@@ -272,6 +272,26 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   db.materials = db.materials.filter(m => m.id !== 'm2');
   await ctx.close();
 }
+{ // Segurança: dados forjados (ex.: backup importado de outra pessoa) não injetam HTML
+  const calcsAntes = db.calculations, settingsAntes = db.user_settings, evil = '"><b id=pwn>X</b>';
+  db.calculations = [{ id: 'c-evil', nome: 'Pedido', quantidade: 1, categoria: 'social', custo_total: 1, preco: 2, lucro: 1, created_at: '2026-12-01T00:00:00Z',
+    input: { nome: 'Pedido', quantidade: evil, dias: evil, pecasPorAnuncio: evil, materiaisItens: [{ lineId: 'x', materialId: 'm1', peso: evil }], precoTravado: { total: 5, data: evil, categoria: '__proto__' } } }];
+  db.user_settings = [{ config: { params: { precoKWh: evil }, compras: [{ id: 'k', materialId: 'm1', data: evil, fornecedor: 'x', peso: '<b id=pwn>X</b>', preco: 10 }] } }];
+  const ctx = await browser.newContext(); const page = await ctx.newPage(); const erros = [];
+  page.on('pageerror', e => erros.push(e.message));
+  await page.route('https://test.supabase.co/**', supabaseMock);
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test';" }));
+  await page.goto(base + '/auth.html');
+  await page.evaluate(uid => localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer',
+    expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
+  let achou = 0;
+  await page.goto(base + '/app.html#/historico'); await page.click('[data-action=abrir]'); await page.waitForSelector('#calc-form'); achou += await page.locator('#pwn').count();
+  await page.goto(base + '/app.html#/config'); await page.waitForSelector('#p-precoKWh'); achou += await page.locator('#pwn').count();
+  await page.goto(base + '/app.html#/materiais'); await page.waitForSelector('[data-form=compra]'); achou += await page.locator('#pwn').count();
+  check(achou === 0 && erros.length === 0, `segurança: números forjados no orçamento, nas configurações e nas compras não viram HTML${erros.length ? ': ' + erros.join(' | ') : ''}`);
+  db.calculations = calcsAntes; db.user_settings = settingsAntes;
+  await ctx.close();
+}
 { // Conta nova, vazia: botão "Começar com exemplos"
   db.materials = []; db.printers = []; db.user_settings = [{ config: {} }];
   const ctx = await browser.newContext(); const page = await ctx.newPage(); const erros = [];

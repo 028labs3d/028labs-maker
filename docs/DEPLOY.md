@@ -4,7 +4,7 @@ Nenhum serviço pede cartão. Não use trials que viram cobrança.
 
 ## 1. Supabase (banco + autenticação)
 1. Crie um projeto em supabase.com (plano Free, região São Paulo).
-2. **SQL Editor** → cole e rode `supabase/migrations/001_init.sql`.
+2. **SQL Editor** → cole e rode `supabase/migrations/001_init.sql` e, depois, `supabase/migrations/002_seguranca.sql` (cada arquivo uma vez, em ordem).
 3. Crie o primeiro convite (no SQL Editor):
    `insert into public.invites (code, uses_left, grants_beta, note) values ('ESCOLHA-UM-CODIGO', 1, true, 'dono');`
 4. **Authentication → URL Configuration**: *Site URL* = endereço do Pages (ex.: `https://028labs-maker.pages.dev`); em *Redirect URLs* adicione `https://SEU-DOMINIO/app.html` e `https://SEU-DOMINIO/auth.html`.

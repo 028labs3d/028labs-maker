@@ -60,7 +60,11 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const fmtData = iso => new Date(iso).toLocaleDateString('pt-BR');
 const isPro = () => S.profile.plan === 'pro' && (!S.profile.plan_expires_at || new Date(S.profile.plan_expires_at) > new Date());
 const ok = r => { if (r.error) throw r.error; return r.data; };
-const cfg = () => ({ ...E.DEFAULT_CONFIG, ...(S.settings.params || {}) });
+const cfg = () => { // só chaves conhecidas, no tipo do padrão: params vêm do banco ou de um backup importado e vão para value=""
+  const p = S.settings.params && typeof S.settings.params === 'object' ? S.settings.params : {};
+  return Object.fromEntries(Object.entries(E.DEFAULT_CONFIG).map(([k, def]) => [k, !(k in p) ? def
+    : typeof def === 'number' ? (Number.isFinite(+p[k]) ? +p[k] : def) : typeof def === 'boolean' ? !!p[k] : def]));
+};
 const canais = () => Array.isArray(S.settings.canais) ? S.settings.canais : DEFAULT_CANAIS;
 const extras = () => Array.isArray(S.settings.extras) ? S.settings.extras : [];
 const matE = m => ({ id: m.id, nome: m.nome, tipo: m.tipo, pesoRolo: +m.peso_rolo, precoRolo: +m.preco_rolo });
@@ -87,8 +91,19 @@ function normalizeDraft(d) {
   const x = { ...base, ...(d && typeof d === 'object' ? d : {}) };
   x.materiaisItens = Array.isArray(x.materiaisItens) ? x.materiaisItens : base.materiaisItens;
   x.extrasItens = Array.isArray(x.extrasItens) ? x.extrasItens : [];
-  if (!NOME_CAT[x.categoriaVenda]) x.categoriaVenda = 'social';
+  if (!Object.hasOwn(NOME_CAT, x.categoriaVenda)) x.categoriaVenda = 'social';
   if (!STATUS.includes(x.status)) x.status = 'Orçamento';
+  // O rascunho vem do localStorage, do banco ou de um backup importado: números viram números antes de ir para o HTML.
+  ['dias', 'horas', 'minutos', 'maoObraValor', 'descontoComercial', 'freteCliente', 'acrescimoPeca', 'capacidadeFornada', 'pesoFornadaParcialOverride', 'tempoFornadaParcial'].forEach(k => { x[k] = num(x[k]); });
+  ['quantidade', 'pecasPorAnuncio', 'pecasPorKitSocial'].forEach(k => { x[k] = Math.max(1, Math.floor(num(x[k]))) || 1; });
+  ['nome', 'cliente', 'observacoes', 'data', 'impressoraId', 'canalVendaId'].forEach(k => { x[k] = String(x[k] ?? ''); });
+  x.usaLote = !!x.usaLote; x.completarFornada = !!x.completarFornada;
+  x.modoProducao = x.modoProducao === 'compartilhado' ? 'compartilhado' : 'sobDemanda';
+  x.materiaisItens = x.materiaisItens.filter(it => it && typeof it === 'object').map(it => ({ lineId: String(it.lineId || uid()), materialId: String(it.materialId || ''), peso: num(it.peso) }));
+  x.extrasItens = x.extrasItens.filter(it => it && typeof it === 'object').map(it => ({ lineId: String(it.lineId || uid()), extraId: String(it.extraId || ''), quantidade: num(it.quantidade) }));
+  const t = x.precoTravado;
+  x.precoTravado = t && typeof t === 'object' && num(t.total) > 0 ? { total: num(t.total), precoBase: num(t.precoBase) || num(t.total),
+    categoria: Object.hasOwn(NOME_CAT, t.categoria) ? t.categoria : 'social', data: /^\d{4}-\d{2}-\d{2}$/.test(t.data) ? t.data : hoje() } : null;
   return x;
 }
 // Rascunho local por usuário: o cálculo em andamento sobrevive a recarregar/fechar a aba (apagado ao sair).
@@ -533,7 +548,8 @@ const CRUD = {
 };
 const lista = t => t === 'materials' ? S.materials : S.printers;
 // shortcut: compras ficam em user_settings.config (limite de 200 e dos 32 KB do jsonb); tabela própria quando houver relatórios de compras.
-const listaCompras = () => Array.isArray(S.settings.compras) ? S.settings.compras : [];
+const listaCompras = () => (Array.isArray(S.settings.compras) ? S.settings.compras : []).filter(k => k && typeof k === 'object')
+  .map(k => ({ id: String(k.id || ''), materialId: String(k.materialId || ''), data: /^\d{4}-\d{2}-\d{2}$/.test(k.data) ? k.data : hoje(), fornecedor: String(k.fornecedor ?? ''), peso: num(k.peso) || 1, preco: num(k.preco) }));
 function compras() {
   const nomeMat = id => S.materials.find(m => m.id === id)?.nome || '(removido)';
   return `<div class="card"><h3>Registro de compras</h3>
