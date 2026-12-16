@@ -15,7 +15,9 @@ const horasTotais = d => num(d.dias) * 24 + num(d.horas) + num(d.minutos) / 60;
 const fmtH = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 const HEX = /^#[0-9a-f]{6}$/i;
 // Cor do cartão do marketplace: a escolhida no canal ou a da marca (Mercado Livre amarelo, demais laranja).
-const corCanal = ch => HEX.test(ch?.cor || '') ? ch.cor : /mercado\s*livre|mercadolivre/i.test(`${ch?.id || ''} ${ch?.nome || ''}`) ? '#ffe600' : '#c2410c';
+// cores oficiais: Mercado Livre amarelo (texto no azul da marca, ver textoSobre), Shopee laranja; demais canais grafite
+const corCanal = ch => { const t = `${ch?.id || ''} ${ch?.nome || ''}`;
+  return HEX.test(ch?.cor || '') ? ch.cor : /mercado\s*livre|mercadolivre/i.test(t) ? '#ffe600' : /shopee/i.test(t) ? '#ee4d2d' : '#1c1b19'; };
 const textoSobre = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 150 ? '#2d3277' : '#ffffff'; };
 // CSP bloqueia style="" no HTML: as cores vão em data-cor e são aplicadas pelo JS (CSSOM é permitido).
 const pintar = () => document.querySelectorAll('[data-cor]').forEach(e => { if (HEX.test(e.dataset.cor)) { e.style.setProperty('--cor', e.dataset.cor); e.style.setProperty('--txt', textoSobre(e.dataset.cor)); } });

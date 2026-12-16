@@ -209,7 +209,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-h', ''); await page.fill('#c-d', '1');
   check(await page.textContent('#calc-result') === com24h, 'P2: 1 dia dá o mesmo resultado que 24 horas');
   const fundo = sel => page.$eval(sel, e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].join(' '));
-  check((await fundo('.cat-social')).startsWith('rgb(184, 51, 106)') && (await fundo('.cat-ecommerce')).startsWith('rgb(194, 65, 12)'), 'P2: cartões coloridos (redes sociais rosa, Shopee laranja)');
+  check((await fundo('.cat-social')).startsWith('rgb(131, 58, 180)') && (await fundo('.cat-ecommerce')).startsWith('rgb(238, 77, 45)'), 'P2: cartões nas cores oficiais (redes sociais roxo Instagram, Shopee laranja)');
   await page.selectOption('#c-canal', 'canal-mercadolivre');
   check(await page.inputValue('.cat-ecommerce select.cat-select') === 'canal-mercadolivre', 'P3: seletor do cartão mantém o marketplace escolhido');
   check(await fundo('.cat-ecommerce') === 'rgb(255, 230, 0) rgb(45, 50, 119)', 'P2: Mercado Livre amarelo com texto azul-escuro');
