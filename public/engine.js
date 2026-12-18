@@ -1,5 +1,5 @@
 // Motor de cálculo do 028Labs Maker.
-// Extraído SEM ALTERAÇÕES de 028labs3d/028labs3d.github.io@14f8706 (index.html) por scripts/extract-engine.sh.
+// Extraído de 028labs3d/028labs3d.github.io@14f8706 (index.html) por scripts/extract-engine.sh. Desvios do original: procure "MAKER".
 // Não edite as fórmulas aqui sem rodar `npm test` (autotestes originais + casos de referência).
 const fmtR = n => (isFinite(n)?n:0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const fmtP = n => ((isFinite(n)?n:0)*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
@@ -140,6 +140,11 @@ function vitrineAbaixo(v){
   const n = Math.floor(v + 1e-9);
   return r2(n + 0.9 <= v + 1e-9 ? n + 0.9 : n - 0.1);
 }
+// MAKER (desvio do original): o preço mínimo usa ,90 de real em real. Com os degraus de R$5 acima de R$30,
+// o desconto da venda mínima era engolido (R$39,19 −3% = R$38,01 voltava para R$39,90, igual às redes sociais).
+const finoAcima90 = v => { const n = Math.floor(v + 1e-9); return r2(n + 0.9 + 1e-9 >= v ? n + 0.9 : n + 1.9); };
+const finoAbaixo90 = v => { const n = Math.floor(v + 1e-9); return r2(n + 0.9 <= v + 1e-9 ? n + 0.9 : n - 0.1); };
+function arredondarMinima(v, piso){ return v > 0 ? Math.max(finoAbaixo90(v), finoAcima90(piso || 0)) : 0; }
 function arredondar90(v, piso){
   if (!(v > 0)) return 0;
   const abaixo = vitrineAbaixo(v);
@@ -449,11 +454,13 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
     ecommerce: { id:'ecommerce', pricing: pricingEcom, preco: precoAnuncio * anuncios, canal: canalEcom, kit, precoAnuncio },
     social:    { id:'social',    pricing: pricingSocial, preco: arredondar90(socialUnitBruto, pisoPecaSocial) * qtd,
                  kitSocial, precoKit: 0 },
-    minima:    { id:'minima',    pricing: pricingSocial, preco: arredondar90(socialUnitBruto * fatorMinima, pisoPecaSocial) * qtd,
+    minima:    { id:'minima',    pricing: pricingSocial, preco: Math.min(arredondarMinima(socialUnitBruto * fatorMinima, pisoPecaSocial), arredondar90(socialUnitBruto, pisoPecaSocial)) * qtd,
                  kitSocial, precoKit: 0,
                  ecom: { canal: canalEcom, kit, precoAnuncio: precoAnuncioMinimo, abaixoPiso: precoAnuncioMinimo < pisoAnuncio - 1e-9 } },
   };
   Object.values(categorias).forEach(c=>{ c.b = c.pricing.breakdown(c.preco); c.unit = qtd>0 ? c.preco/qtd : 0; });
+  // MAKER: faixa de negociação por peça — do menor ,90 que respeita a margem mínima até o preço de redes sociais
+  categorias.minima.faixa = { de: qtd > 0 ? Math.min(finoAcima90(pisoPecaSocial), categorias.social.unit) : 0, ate: categorias.social.unit };
   categorias.social.precoKit = precoKitSocial(socialUnitBruto * kitSocial, pisoPecaSocial * kitSocial, categorias.social.unit * kitSocial);
   categorias.minima.precoKit = precoKitSocial(socialUnitBruto * fatorMinima * kitSocial, pisoPecaSocial * kitSocial, categorias.minima.unit * kitSocial);
   const trava = (p.precoTravado && p.precoTravado.total > 0) ? p.precoTravado : null;

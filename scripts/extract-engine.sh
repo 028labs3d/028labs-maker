@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Regenera public/engine.js a partir do index.html do site original (somente leitura). Uso: scripts/extract-engine.sh /caminho/028labs3d.github.io
+# ATENÇÃO: o engine.js atual tem desvios do original marcados com "MAKER" (preço mínimo); regenerar os apaga.
 # As faixas de linha valem para o commit 14f8706; confira-as antes de usar com outra versão.
 set -euo pipefail
 SRC="$1/index.html"; COMMIT=$(git -C "$1" rev-parse --short HEAD)

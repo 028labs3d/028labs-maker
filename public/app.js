@@ -579,7 +579,7 @@ function resultado() {
     ${r.atacadoAtivo ? alerta(`Desconto de atacado de ${fmtP(c.descAtacado)} aplicado nas vendas diretas.`, 'info') : ''}
     <div class="prices">
       ${opt('social', 'Redes sociais / WhatsApp', `${fmtR(cat.social.unit)} <span class="small">por peça</span>`, `Total ${fmtR(cat.social.preco)}${kitS(cat.social)}`, cat.social.b, cat.social.pricing.precoMinimo)}
-      ${opt('minima', 'Preço mínimo (negociação)', `${fmtR(cat.minima.unit)} <span class="small">por peça</span>`, `Total ${fmtR(cat.minima.preco)}${kitS(cat.minima)}`, cat.minima.b, cat.minima.pricing.precoMinimo)}
+      ${opt('minima', 'Preço mínimo (negociação)', `${fmtR(cat.minima.unit)} <span class="small">por peça</span>`, `Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça · total ${fmtR(cat.minima.preco)}${kitS(cat.minima)}`, cat.minima.b, cat.minima.pricing.precoMinimo)}
       ${opt('ecommerce', canaisEcom.length ? `<select id="c-canal" class="cat-select" name="canalVendaId" aria-label="Marketplace">${canaisEcom.map(ch => `<option value="${esc(ch.id)}"${ch.id === ec.canal?.id ? ' selected' : ''}>${esc(ch.nome)}</option>`).join('')}</select>` : 'Marketplace <span class="small">(cadastre um canal em Custos e margens)</span>', `${fmtR(ec.precoAnuncio)} <span class="small">por anúncio${ec.kit > 1 ? ` (kit de ${ec.kit})` : ''}</span>`, `Total ${fmtR(ec.preco)} · taxas ${fmtR(ec.b.comissaoV)} · ${esc(E.descreverFaixa(ec.b.faixa))}`, ec.b, ec.pricing.precoMinimo, corCanal(ec.canal))}
     </div>
     ${tabComp}

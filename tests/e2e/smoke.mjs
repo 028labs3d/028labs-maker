@@ -148,6 +148,8 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const resT = (await page.textContent('#calc-result')).replace(/\u00a0/g, ' ');
   check(resT.includes('Preço travado em R$ 71,60'), `[${vp.nome}] preço travado não muda quando o custo sobe`);
   await page.fill('#c-mo', '10');
+  const minT = (await page.textContent('.cat-minima')).replace(/\u00a0/g, ' ');
+  check(/Negocie entre R\$ [\d,.]+ e R\$ [\d,.]+ por peça/.test(minT), `[${vp.nome}] preço mínimo mostra a faixa de negociação`);
   // WhatsApp e PDF
   await page.click('#calc-result [data-action=whats]'); await page.waitForTimeout(200);
   const zap = await page.evaluate(() => navigator.clipboard.readText());
