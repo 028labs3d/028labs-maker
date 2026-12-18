@@ -28,7 +28,8 @@ test('caso de referência: 4 peças, 120 g PLA a R$120/kg, 5h30 na A1, mão de o
   assert.equal(r.categorias.minima.preco, 67.6);      // 4 × 16,90
   assert.ok(r.categorias.minima.preco >= r.categorias.minima.pricing.precoMinimo);
   assert.deepEqual(r.categorias.minima.faixa, { de: 15.9, ate: 17.9 }); // piso 34,20 ÷ 0,57 ÷ 4 = 15,00 → 15,90 até redes sociais 17,90
-  assert.equal(r.categorias.ecommerce.precoAnuncio, 34.9);
+  assert.equal(r.categorias.ecommerce.precoAnuncio, 29.9); // R$31,07 por anúncio: unidade 1 → desce para 29,90 (piso 27,77)
+  assert.ok(r.categorias.ecommerce.preco >= r.categorias.ecommerce.pricing.precoMinimo);
   assert.ok(r.categorias.social.b.lucro > 0);
   assert.ok(r.categorias.social.preco >= r.categorias.social.pricing.precoMinimo);
 });

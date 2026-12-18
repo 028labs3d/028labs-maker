@@ -147,6 +147,9 @@ const finoAbaixo90 = v => { const n = Math.floor(v + 1e-9); return r2(n + 0.9 <=
 function arredondarMinima(v, piso){ return v > 0 ? Math.max(finoAbaixo90(v), finoAcima90(piso || 0)) : 0; }
 function arredondar90(v, piso){
   if (!(v > 0)) return 0;
+  // MAKER (desvio do original): acima de R$30 (finais 4,90/9,90), desce para a vitrine de baixo quando a
+  // unidade passa dela em até 2 (x0–x2 → x9,90 anterior; x5–x7 → x4,90) e sobe nos demais (x3–x4, x8–x9).
+  if (v >= VITRINE_LIMITE_49) { const ab = vitrineAbaixo(v); return v - ab < 3.1 - 1e-9 && ab + 1e-9 >= (piso || 0) ? ab : vitrineAcima(v); }
   const abaixo = vitrineAbaixo(v);
   if (abaixo > 0 && v - abaixo <= v * VITRINE_TOLERANCIA + 1e-9 && abaixo + 1e-9 >= (piso || 0)) return abaixo;
   return vitrineAcima(v);
@@ -918,10 +921,12 @@ function runSelfTests(){
 
   // Teste 35 — arredondamento de vitrine: sempre ,90 e sempre para cima
   {
-    const casos = [[0.93,1.90],[12.40,12.90],[13.00,12.90],[25.10,24.90],[28.10,27.90],[28.60,28.90],[30.00,29.90],[30.50,29.90],[31.00,34.90],[71.41,74.90],[70.50,69.90],[100,99.90],[119.90,119.90]];
+    const casos = [[0.93,1.90],[12.40,12.90],[13.00,12.90],[25.10,24.90],[28.10,27.90],[28.60,28.90],[30.00,29.90],[30.50,29.90],[31.00,29.90],[71.41,69.90],[70.50,69.90],[100,99.90],[119.90,119.90],
+      // MAKER: acima de R$30 desce até 2 unidades além da vitrine de baixo, sobe nos demais
+      [33.50,34.90],[34.95,34.90],[36.40,34.90],[37.99,34.90],[38.00,39.90],[38.01,39.90],[42.30,39.90],[43.10,44.90]];
     const travado = Math.abs(arredondar90(30.00, 29.95) - 34.90) < 1e-9; // não desce abaixo do piso
     const ok = travado && casos.every(([v,esp]) => Math.abs(arredondar90(v) - esp) < 1e-9);
-    push('Teste 35 — Vitrine: ,90 abaixo de R$30; 4,90/9,90 a partir de R$30; desce até 2% (30,00→29,90) sem furar o piso',
+    push('Teste 35 — Vitrine: ,90 abaixo de R$30 (desce até 2%); 4,90/9,90 a partir de R$30 (desce até 2 unidades, x0–x2 e x5–x7) sem furar o piso',
       ok, casos.map(([v])=>`${fmtR(v)}→${fmtR(arredondar90(v))}`).join(' · '));
   }
 
