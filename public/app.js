@@ -30,10 +30,14 @@ const ultimoMatKey = () => 'maker_ultimo_mat_' + S.user.id;
 const ultimoMat = () => { try { const id = localStorage.getItem(ultimoMatKey()); return S.materials.some(m => m.id === id) ? id : S.materials[0]?.id || ''; } catch { return S.materials[0]?.id || ''; } };
 // Valores de referência (variam por categoria, preço e logística): o maker confere no simulador do ML e edita.
 // freteAPartir/freteVendedor: envio pago pelo vendedor a partir desse preço do anúncio (frete grátis do ML).
-const ML_PREMIUM = { id: 'canal-mercadolivre-premium', nome: 'Mercado Livre Premium', comissao: 0.17, faixas: E.faixasMercadoLivre(0.17), freteAPartir: 79, freteVendedor: 0 };
+// Referência dez/2026 (fontes secundárias; conferir no simulador oficial): abaixo de R$12,50 o custo fixo é metade do preço;
+// R$12,50–29 R$6,25; R$29–50 R$6,50; R$50–79 R$6,75; a partir de R$79 sem custo fixo (frete grátis por conta do vendedor).
+const faixasML = c => [{ de: 0, comissao: c, taxaFixa: 0, taxaPct: 0.5 }, { de: 12.5, comissao: c, taxaFixa: 6.25 }, { de: 29, comissao: c, taxaFixa: 6.5 }, { de: 50, comissao: c, taxaFixa: 6.75 }, { de: 79, comissao: c, taxaFixa: 0 }];
+const ML_PREMIUM = { id: 'canal-mercadolivre-premium', nome: 'Mercado Livre Premium', comissao: 0.17, faixas: faixasML(0.17), freteAPartir: 79, freteVendedor: 0 };
+// Shopee: abaixo de R$9 a tarifa fixa vira metade do preço (no lugar dos R$4,50); a partir de R$500 sem regra confirmada (segue a última faixa).
 const DEFAULT_CANAIS = [
-  { id: 'canal-shopee', nome: 'Shopee', comissao: 0.20, faixas: E.FAIXAS_SHOPEE_2026 },
-  { id: 'canal-mercadolivre', nome: 'Mercado Livre Clássico', comissao: 0.12, faixas: E.faixasMercadoLivre(0.12), freteAPartir: 79, freteVendedor: 0 },
+  { id: 'canal-shopee', nome: 'Shopee', comissao: 0.20, faixas: [{ de: 0, comissao: 0.20, taxaFixa: 0, taxaPct: 0.5 }, ...E.FAIXAS_SHOPEE_2026.map(f => f.de === 0 ? { ...f, de: 9 } : f)] },
+  { id: 'canal-mercadolivre', nome: 'Mercado Livre Clássico', comissao: 0.12, faixas: faixasML(0.12), freteAPartir: 79, freteVendedor: 0 },
   ML_PREMIUM,
 ];
 // Canais salvos antes da divisão Clássico/Premium: o "Mercado Livre" vira Clássico (taxas preservadas) e o
@@ -55,8 +59,21 @@ function faixasComEnvio(ch, d) {
   return f.flatMap((x, i) => x.de < lim && lim < (f[i + 1]?.de ?? Infinity) ? [x, { ...x, de: lim }] : [x])
     .map(x => x.de >= lim ? { ...x, taxaFixa: x.taxaFixa + v } : x);
 }
+// Unidade do envio pago pelo vendedor: 'anuncio' (soma à tarifa de cada anúncio, a partir de freteAPartir),
+// 'pedido' (uma vez no pedido) ou 'unidade' (por peça). Os dois últimos viram custo fixo do marketplace no motor.
+const UNID_FRETE = { anuncio: 'por anúncio vendido', pedido: 'por pedido', unidade: 'por peça' };
+const unidFrete = ch => UNID_FRETE[ch?.freteUnidade] ? ch.freteUnidade : 'anuncio';
+const freteFixoDe = (ch, d) => { const u = unidFrete(ch), v = envioCanal(ch, d); return u === 'pedido' ? v : u === 'unidade' ? v * (d.quantidade || 1) : 0; };
+const ehShopee = ch => /shopee/i.test(`${ch?.id || ''} ${ch?.nome || ''}`);
+// CPF com mais de 450 pedidos em 90 dias paga R$3 a mais por item vendido (anúncio) na Shopee; CNPJ e CPF abaixo disso, não.
+const SHOPEE_CPF_EXTRA = 3;
+const faixasDoMotor = (ch, d) => {
+  const extra = ehShopee(ch) && S.settings.perfilShopee === 'cpf450' ? SHOPEE_CPF_EXTRA : 0;
+  const base = extra ? { ...ch, faixas: E.faixasDoCanal(ch).map(f => ({ ...f, taxaFixa: f.taxaFixa + extra })) } : ch;
+  return unidFrete(ch) === 'anuncio' ? faixasComEnvio(base, d) : E.faixasDoCanal(base);
+};
 // parte de envio dentro da taxa fixa calculada pelo motor (para mostrar separado)
-const envioDe = (b, ch, d) => { const v = envioCanal(ch, d), t = b.faixa?.taxaFixa || 0; return v > 0 && t > 0 && b.faixa.de >= (+ch?.freteAPartir || 0) ? b.taxaFixaV * Math.min(1, v / t) : 0; };
+const envioDe = (b, ch, d) => { if (unidFrete(ch) !== 'anuncio') return 0; const v = envioCanal(ch, d), t = b.faixa?.taxaFixa || 0; return v > 0 && t > 0 && b.faixa.de >= (+ch?.freteAPartir || 0) ? b.taxaFixaV * Math.min(1, v / t) : 0; };
 // [chave, rótulo, tipo, dica] — tipo: pct (mostrado em %), brl, num
 const PARAMS = [
   ['precoKWh', 'Energia (R$ por kWh)', 'brl', 'Total da conta de luz ÷ kWh consumidos.'],
@@ -65,7 +82,7 @@ const PARAMS = [
   ['percPerdas', 'Perda de material', 'pct', 'Purga, suportes, brim e sobras.'],
   ['percFalha', 'Reserva para falhas', 'pct', 'Reimpressões. Incide só sobre custos produtivos.'],
   ['percImpostos', 'Impostos', 'pct', 'Sobre o preço de venda (ex.: DAS do MEI/Simples).'],
-  ['percOperacional', 'Operação', 'pct', 'Parte do preço para fatiar, acabar, embalar e atender.'],
+  ['percOperacional', 'Operação', 'pct', 'Reserva sobre a venda para o trabalho de rotina de todo pedido (fatiar, tirar da mesa, embalar, atender). Mão de obra específica de um pedido (pintura, montagem) vai no campo Mão de obra do orçamento, não aqui.'],
   ['percMargem', 'Margem desejada — vendas diretas', 'pct', 'Lucro líquido em redes sociais e WhatsApp.'],
   ['percMargemMinima', 'Margem mínima — vendas diretas', 'pct', 'Define o piso de segurança.'],
   ['percMargemMarketplace', 'Margem desejada — marketplace', 'pct', ''],
@@ -152,7 +169,11 @@ function errosCalc(d, r) {
   if (!d.materiaisItens.some(it => it.materialId && it.peso > 0)) e.push('Informe pelo menos um filamento com o peso usado.');
   if (!(horasTotais(d) > 0)) e.push('Informe o tempo de impressão.');
   if (d.usaLote && !(d.capacidadeFornada > 0)) e.push('Informe quantas peças cabem em uma fornada.');
-  if (E.somaPercentuais(cfg(), E.maiorComissaoCanal(canais().find(x => x.id === d.canalVendaId))) >= 1) e.push('Impostos + operação + comissão + margem somam 100% ou mais: ajuste em Custos e margens.');
+  const ecR = r.categorias.ecommerce;
+  if (d.categoriaVenda === 'ecommerce') {
+    if (E.somaPercentuais(E.cfgMarketplace(cfg()), E.maiorComissaoCanal(ecR.canal)) >= 1 || !ecR.pricing.pisoValido) e.push('Com as taxas deste canal e as margens do marketplace não existe preço que feche a conta: ajuste em Custos e margens.');
+    if (ecR.kitIncompleto) e.push(`A quantidade (${d.quantidade}) não fecha kits de ${ecR.kit}: o último anúncio teria só ${ecR.kitIncompleto} peça(s). Use um múltiplo de ${ecR.kit} ou mude as peças por anúncio (a sobra pode virar outro orçamento).`);
+  } else if (E.somaPercentuais(cfg(), 0) >= 1 || !r.categorias.social.pricing.pisoValido) e.push('Impostos + operação + margem somam 100% ou mais: ajuste em Custos e margens.');
   if (cfg().impedirPrecoAbaixoMinimo && !r.trava && r.final.abaixoMinimo) e.push('O preço fica abaixo do piso de segurança: reduza o desconto ou desligue essa trava em Custos e margens.');
   return e;
 }
@@ -232,7 +253,9 @@ function imprimirPdf(d, r, cod) {
 const pedidoDe = id => { const c = S.calcs.find(x => x.id === id); if (!c) return null; const d = normalizeDraft(structuredClone(c.input)); if (!c.input?.data) d.data = c.created_at.slice(0, 10); return d; };
 function calcular(d) {
   const p = { ...d, tempoImpressao: horasTotais(d) };
-  const canaisMotor = canais().map(ch => ({ ...ch, faixas: faixasComEnvio(ch, d) }));
+  const canaisMotor = canais().map(ch => ({ ...ch, faixas: faixasDoMotor(ch, d) }));
+  const chEcom = canais().find(x => x.id === d.canalVendaId) || canais()[0];
+  p.freteVendedorFixo = chEcom ? freteFixoDe(chEcom, d) : 0;
   return E.calcPedidoCore(p, cfg(), null, impE(S.printers.find(i => i.id === d.impressoraId)), extras(), canaisMotor, S.materials.map(matE));
 }
 function lerFormCalc(form) {
@@ -268,14 +291,16 @@ function formFaixas(ch) {
   return `<form data-form="faixas" id="form-faixas" class="sub-form mt" novalidate><h3>Editar ${esc(ch.nome)}</h3>
     <div class="grid g2"><div><label for="f-nome">Nome</label><input id="f-nome" name="nome" maxlength="40" value="${esc(ch.nome)}" required></div>
       <div><label for="f-cor">Cor do cartão de preço</label><input id="f-cor" name="cor" type="color" value="${corCanal(ch)}"></div></div>
-    <div class="table-wrap mt"><table><thead><tr><th>Preço do anúncio a partir de (R$)</th><th>Comissão (%)</th><th>Taxa fixa por venda (R$)</th></tr></thead><tbody>
+    <div class="table-wrap mt"><table><thead><tr><th>Preço do anúncio a partir de (R$)</th><th>Comissão (%)</th><th>Taxa fixa por venda (R$)</th><th>Tarifa % do preço</th></tr></thead><tbody>
     ${linhas.map((f, i) => `<tr><td><input name="de-${i}" type="number" min="0" step="0.01" value="${i === 0 ? 0 : f.de ?? ''}"${i === 0 ? ' readonly' : ''} aria-label="Faixa ${i + 1}: a partir de R$"></td>
       <td><input name="com-${i}" type="number" min="0" max="90" step="0.1" value="${f.comissao != null ? r2(f.comissao * 100) : ''}" aria-label="Faixa ${i + 1}: comissão %"></td>
-      <td><input name="taxa-${i}" type="number" min="0" step="0.01" value="${f.taxaFixa ?? ''}" aria-label="Faixa ${i + 1}: taxa fixa R$"></td></tr>`).join('')}
+      <td><input name="taxa-${i}" type="number" min="0" step="0.01" value="${f.taxaFixa ?? ''}" aria-label="Faixa ${i + 1}: taxa fixa R$"></td>
+      <td><input name="pct-${i}" type="number" min="0" max="90" step="0.1" value="${f.taxaPct ? r2(f.taxaPct * 100) : ''}" aria-label="Faixa ${i + 1}: tarifa em % do preço"></td></tr>`).join('')}
     </tbody></table></div>
-    <p class="small muted">A primeira faixa começa em R$ 0. Linhas em branco são ignoradas; esvazie uma linha para removê-la.</p>
+    <p class="small muted">A primeira faixa começa em R$ 0. Linhas em branco são ignoradas; esvazie uma linha para removê-la. "Tarifa % do preço" serve para regras como "abaixo de R$ 12,50 o custo fixo é metade do preço" (50).</p>
     <div class="grid g2"><div><label for="f-fretea">Envio pago por você a partir de (R$) <span class="hint">Preço do anúncio a partir do qual você paga o envio (frete grátis). Vazio ou 0 = em qualquer preço.</span></label><input id="f-fretea" name="freteAPartir" type="number" min="0" step="0.01" value="${ch.freteAPartir || ''}"></div>
-      <div><label for="f-fretev">Valor do envio por venda (R$) <span class="hint">Padrão do canal. Cada orçamento pode informar outro valor, conforme peso e medidas.</span></label><input id="f-fretev" name="freteVendedor" type="number" min="0" step="0.01" value="${ch.freteVendedor || ''}"></div></div>
+      <div><label for="f-fretev">Valor do envio por venda (R$) <span class="hint">Padrão do canal. Cada orçamento pode informar outro valor, conforme peso e medidas.</span></label><input id="f-fretev" name="freteVendedor" type="number" min="0" step="0.01" value="${ch.freteVendedor || ''}"></div>
+      <div><label for="f-freteu">O envio é cobrado <span class="hint">Por anúncio: soma à tarifa de cada anúncio vendido (respeita o "a partir de"). Por pedido: uma vez no pedido. Por peça: multiplica pela quantidade.</span></label><select id="f-freteu" name="freteUnidade">${Object.entries(UNID_FRETE).map(([v, l]) => `<option value="${v}"${unidFrete(ch) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
     <div class="row"><button class="btn" type="submit">Salvar canal</button><button type="button" class="btn ghost" data-action="cancelar-canal">Cancelar</button></div></form>`;
 }
 
@@ -394,7 +419,7 @@ const views = {
   impressoras: () => crudView('printers'),
 
   config() {
-    const c = cfg(), pro = isPro(), somaCfg = E.somaPercentuais(c, Math.max(0, ...canais().map(E.maiorComissaoCanal)));
+    const c = cfg(), pro = isPro(), somaCfg = E.somaPercentuais(E.cfgMarketplace(c), Math.max(0, ...canais().map(E.maiorComissaoCanal)));
     return `<div class="main-head"><h1>Custos e margens</h1></div>
     <form data-form="negocio" class="card" novalidate><h3>Dados do seu negócio</h3>
       <p class="muted">Aparecem no PDF e no texto do WhatsApp dos orçamentos.</p>
@@ -414,12 +439,14 @@ const views = {
         <li><b>Vitrine ,90:</b> os preços sugeridos são arredondados para terminar em ,90, sem ficar abaixo do piso.</li>
         <li><b>Reserva para falhas:</b> um percentual sobre material, energia e máquina para pagar reimpressões.</li>
         <li><b>Operação:</b> parte do preço para o trabalho de rotina (fatiar, tirar da mesa, embalar, atender).</li></ul></details>
+      <div class="grid g3"><div><label for="p-perfil">Perfil de vendedor na Shopee <span class="hint">CPF com mais de 450 pedidos em 90 dias paga R$ 3 a mais por item vendido. CNPJ não paga esse adicional.</span></label>
+        <select id="p-perfil" name="perfilShopee">${[['cnpj', 'CNPJ'], ['cpf', 'CPF (até 450 pedidos em 90 dias)'], ['cpf450', 'CPF (mais de 450 pedidos em 90 dias)']].map(([v, l]) => `<option value="${v}"${(S.settings.perfilShopee || 'cnpj') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
       <div class="field"><label><input type="checkbox" name="impedirPrecoAbaixoMinimo"${c.impedirPrecoAbaixoMinimo ? ' checked' : ''}>Não deixar salvar cálculo com preço abaixo do piso de segurança</label></div>
       <div class="row"><button class="btn" type="submit">Salvar parâmetros</button><button type="button" class="btn ghost" data-action="params-reset">Restaurar padrões</button></div></form>
 
     <div class="card"><h3>Canais de venda (marketplaces) ${pro ? '' : '<span class="badge pro">Pro</span>'}</h3>
       <div class="table-wrap"><table><thead><tr><th>Canal</th><th>Comissão por faixa de preço do anúncio</th><th></th></tr></thead><tbody>
-      ${canais().map(ch => `<tr><td><span class="cor-dot" data-cor="${corCanal(ch)}"></span>${esc(ch.nome)}</td><td class="small">${E.faixasDoCanal(ch).map(f => `a partir de ${fmtR(f.de)}: ${esc(E.descreverFaixa(f))}`).join('<br>')}${ch.freteVendedor > 0 ? `<br>envio pago por você: ${fmtR(ch.freteVendedor)} por venda${ch.freteAPartir > 0 ? ` a partir de ${fmtR(ch.freteAPartir)}` : ''}` : ehML(ch) ? '<br><span class="muted">envio: informe no orçamento</span>' : ''}</td>
+      ${canais().map(ch => `<tr><td><span class="cor-dot" data-cor="${corCanal(ch)}"></span>${esc(ch.nome)}</td><td class="small">${E.faixasDoCanal(ch).map(f => `a partir de ${fmtR(f.de)}: ${esc(E.descreverFaixa(f))}`).join('<br>')}${ch.freteVendedor > 0 ? `<br>envio pago por você: ${fmtR(ch.freteVendedor)} ${UNID_FRETE[unidFrete(ch)]}${ch.freteAPartir > 0 && unidFrete(ch) === 'anuncio' ? ` a partir de ${fmtR(ch.freteAPartir)}` : ''}` : ehML(ch) ? '<br><span class="muted">envio: informe no orçamento</span>' : ''}</td>
         <td class="num">${pro ? `<button class="btn ghost sm" data-action="editar-canal" data-id="${esc(ch.id)}">Editar</button> <button class="btn ghost sm" data-action="rm-canal" data-id="${esc(ch.id)}">Remover</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>
       ${pro && canais().some(x => x.id === S.editCanal) ? formFaixas(canais().find(x => x.id === S.editCanal)) : ''}
@@ -532,12 +559,12 @@ function tabelaCalcs(rows, acoes) {
 
 function resultado() {
   const d = S.draft, r = calcular(d), c = cfg();
-  const soma = E.somaPercentuais(c, E.maiorComissaoCanal(canais().find(x => x.id === d.canalVendaId)));
+  const soma = d.categoriaVenda === 'ecommerce' ? E.somaPercentuais(E.cfgMarketplace(c), E.maiorComissaoCanal(canais().find(x => x.id === d.canalVendaId))) : E.somaPercentuais(c, 0);
   const avisos = [];
   const erros = S.calcErros ? errosCalc(d, r) : [];
   S.calcErros = erros.length ? erros : null;
   if (erros.length) avisos.push(`<div class="alert err" role="alert"><b>Para salvar, corrija:</b><ul>${erros.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
-  if (soma >= 1) avisos.push(alerta('Impostos + operação + comissão + margem somam 100% ou mais. Ajuste em Custos e margens.'));
+  if (soma >= 1) avisos.push(alerta(d.categoriaVenda === 'ecommerce' ? 'Impostos + operação + comissão + margem do marketplace somam 100% ou mais. Ajuste em Custos e margens.' : 'Impostos + operação + margem somam 100% ou mais. Ajuste em Custos e margens.'));
   if (!d.materiaisItens.some(it => it.materialId && it.peso > 0)) avisos.push(alerta('Informe filamento e peso para incluir o custo do material.', 'warn'));
   if (!(horasTotais(d) > 0)) avisos.push(alerta('Informe o tempo de impressão para incluir energia e máquina.', 'warn'));
   const cat = r.categorias;
@@ -548,16 +575,19 @@ function resultado() {
   const canaisEcom = canais().filter(ch => E.faixasDoCanal(ch).some(f => f.comissao > 0 || f.taxaFixa > 0));
   const ec = cat.ecommerce, pl = r.producaoLote, fb = r.final, q = r.qtd || 1;
   const envF = r.categoria === 'ecommerce' ? envioDe(fb, ec.canal, d) : 0;
+  const fixoF = r.categoria === 'ecommerce' ? ec.freteFixo || 0 : 0;
+  if (d.categoriaVenda === 'ecommerce' && ec.kitIncompleto) avisos.push(alerta(`${d.quantidade} peças em kits de ${ec.kit} = ${ec.anuncios} anúncios, o último com ${ec.kitIncompleto} peça(s). As tarifas são cobradas por anúncio inteiro.`, 'warn'));
+  if (!ec.pricing.pisoValido) avisos.push(alerta('Marketplace: com essas taxas nenhuma faixa de preço atinge a margem mínima. O preço mostrado não é recomendação.'));
   // Comparação das modalidades do Mercado Livre no mesmo preço de anúncio
   const mls = canaisEcom.filter(ehML);
   const comparar = d.categoriaVenda === 'ecommerce' && ehML(ec.canal) && mls.length > 1 ? mls.map(ch => {
-    const b = calcular({ ...d, canalVendaId: ch.id }).categorias.ecommerce.pricing.breakdown(ec.preco);
-    return { ch, b, env: envioDe(b, ch, d) };
+    const e2 = calcular({ ...d, canalVendaId: ch.id }).categorias.ecommerce, b = e2.pricing.breakdown(ec.preco);
+    return { ch, b, tar: b.taxaFixaV - envioDe(b, ch, d), env: envioDe(b, ch, d) + e2.freteFixo };
   }) : [];
   const melhor = comparar.length ? comparar.reduce((a, x) => x.b.lucro > a.b.lucro ? x : a) : null;
   const tabComp = comparar.length ? `<h3 class="mt">Comparação no mesmo preço (${fmtR(ec.preco)})</h3>
-    <div class="table-wrap"><table class="comp-ml"><thead><tr><th>Modalidade</th><th class="num">Comissão</th><th class="num">Tarifa fixa</th><th class="num">Envio</th><th class="num">Lucro líquido</th><th class="num">Margem</th></tr></thead><tbody>
-    ${comparar.map(x => `<tr${x === melhor ? ' class="melhor"' : ''}><td>${esc(x.ch.nome)}${x === melhor ? ' <span class="badge">maior lucro</span>' : ''}</td><td class="num">${fmtR(x.b.comissaoPctV)}</td><td class="num">${fmtR(x.b.taxaFixaV - x.env)}</td><td class="num">${fmtR(x.env)}</td><td class="num">${fmtR(x.b.lucro)}</td><td class="num">${fmtP(x.b.margemReal)}</td></tr>`).join('')}
+    <div class="table-wrap"><table class="comp-ml"><thead><tr><th>Modalidade</th><th class="num">Comissão</th><th class="num">Tarifa fixa</th><th class="num">Envio</th><th class="num">Total de taxas</th><th class="num">Lucro líquido</th><th class="num">Margem</th></tr></thead><tbody>
+    ${comparar.map(x => `<tr${x === melhor ? ' class="melhor"' : ''}><td>${esc(x.ch.nome)}${x === melhor ? ' <span class="badge">maior lucro</span>' : ''}</td><td class="num">${fmtR(x.b.comissaoPctV)} (${fmtP(x.b.faixa.comissao)})</td><td class="num">${fmtR(x.tar)}</td><td class="num">${fmtR(x.env)}</td><td class="num">${fmtR(x.b.comissaoPctV + x.tar + x.env)}</td><td class="num">${fmtR(x.b.lucro)}</td><td class="num">${fmtP(x.b.margemReal)}</td></tr>`).join('')}
     </tbody></table></div><p class="small muted">O Premium cobra mais, mas oferece parcelamento sem juros ao comprador e mais exposição no Mercado Livre.</p>` : '';
   const kitS = c => cat.social.kitSocial > 1 ? ` · kit de ${cat.social.kitSocial}: ${fmtR(c.precoKit)}` : '';
   const producao = !pl?.usaLote ? '' : pl.modo === 'compartilhado'
@@ -566,9 +596,11 @@ function resultado() {
       ${pl.excedente > 0 ? `<p class="small muted">Produção real de ${pl.producaoTotal} peças; o custo das ${pl.excedente} extras fica no estoque.</p>` : ''}`;
   return `${avisos.join('')}
     <h3>Custo de produção</h3>
-    <div class="kv"><span>Material (com ${fmtP(c.percPerdas)} de perda)</span><b>${fmtR(r.custoMaterialFinal)}</b></div>
+    <div class="kv"><span>Filamento</span><b>${fmtR(r.custoMaterial)}</b></div>
+    <div class="kv"><span>Perdas de material (${fmtP(c.percPerdas)})</span><b>${fmtR(r.perdaMaterial)}</b></div>
     <div class="kv"><span>Energia</span><b>${fmtR(r.custoEnergia)}</b></div>
-    <div class="kv"><span>Depreciação + manutenção</span><b>${fmtR(r.custoMaquina)}</b></div>
+    <div class="kv"><span>Depreciação da impressora</span><b>${fmtR(r.custoDepreciacao)}</b></div>
+    <div class="kv"><span>Manutenção</span><b>${fmtR(r.custoManutencao)}</b></div>
     <div class="kv"><span>Mão de obra</span><b>${fmtR(r.maoObraTotal)}</b></div>
     <div class="kv"><span>Reserva para falhas</span><b>${fmtR(r.custoRisco)}</b></div>
     <div class="kv"><span>Embalagens e adicionais</span><b>${fmtR(r.custoExtrasItens)}</b></div>
@@ -595,9 +627,11 @@ function resultado() {
       <div class="kv"><span>− Operação (${fmtP(c.percOperacional || 0)})</span><b>${fmtR(fb.operacionalV)}</b></div>
       ${fb.comissaoPctV > 0 ? `<div class="kv"><span>− Comissão ${r.categoria === 'ecommerce' && ec.canal ? esc(ec.canal.nome) : 'do marketplace'} (${fmtP(fb.faixa.comissao)})</span><b>${fmtR(fb.comissaoPctV)}</b></div>` : ''}
       ${fb.taxaFixaV - envF > 0.005 ? `<div class="kv"><span>− Tarifa fixa por venda</span><b>${fmtR(fb.taxaFixaV - envF)}</b></div>` : ''}
-      ${envF > 0 ? `<div class="kv"><span>− Envio pago por você</span><b>${fmtR(envF)}</b></div>` : ''}
+      ${envF + fixoF > 0 ? `<div class="kv"><span>− Envio pago por você (${UNID_FRETE[unidFrete(ec.canal)]})</span><b>${fmtR(envF + fixoF)}</b></div>` : ''}
+      <div class="kv"><span>= Valor líquido após taxas</span><b>${fmtR(fb.preco - fb.impostoV - fb.operacionalV - fb.comissaoV - fixoF)}</b></div>
       <div class="kv"><span>= Custo total da operação</span><b>${fmtR(fb.preco - fb.lucro)}</b></div>
       <div class="kv"><span>= Lucro líquido (margem ${fmtP(fb.margemReal)})</span><b>${fmtR(fb.lucro)}</b></div>
+      ${r.freteCliente > 0 ? `<div class="kv"><span>Total cobrado do cliente (com frete de ${fmtR(r.freteCliente)}, que não é lucro)</span><b>${fmtR(r.totalCliente)}</b></div>` : ''}
       <p class="small muted">Preços de vitrine terminam em ,90 (por peça nas vendas diretas, por anúncio no marketplace), nunca abaixo do piso. Piso = menor preço que ainda garante a margem mínima.</p></details>
     <div class="row"><button type="button" class="btn" data-action="salvar-calc"${soma >= 1 ? ' disabled' : ''}>${S.editId ? 'Salvar alterações' : 'Salvar orçamento'}</button>
       <button type="button" class="btn ghost" data-action="whats">Copiar para WhatsApp</button>
@@ -893,8 +927,12 @@ const forms = {
     params.impedirPrecoAbaixoMinimo = !!fd.get('impedirPrecoAbaixoMinimo');
     const c = { ...E.DEFAULT_CONFIG, ...params };
     const maior = Math.max(0, ...canais().map(E.maiorComissaoCanal));
-    if (E.somaPercentuais(c, maior) >= 1) return toast('Impostos + operação + comissão + margem passam de 100%. Reduza algum percentual.');
-    if (c.percMargemMinima > c.percMargem) return toast('A margem mínima não pode ser maior que a margem desejada.');
+    if (E.somaPercentuais(c, 0) >= 1) return toast('Vendas diretas: impostos + operação + margem passam de 100%. Reduza algum percentual.');
+    if (E.somaPercentuais(E.cfgMarketplace(c), maior) >= 1) return toast('Marketplace: impostos + operação + maior comissão + margem passam de 100%. Reduza algum percentual.');
+    if (c.percMargemMinima > c.percMargem) return toast('Vendas diretas: a margem mínima não pode ser maior que a margem desejada.');
+    if (c.percMargemMinimaMarketplace > c.percMargemMarketplace) return toast('Marketplace: a margem mínima não pode ser maior que a margem desejada.');
+    if (!(c.percMargemMinima > 0) || !(c.percMargemMinimaMarketplace > 0)) return toast('A margem mínima precisa ser maior que zero, senão o piso deixa de proteger o lucro.');
+    S.settings.perfilShopee = ['cnpj', 'cpf', 'cpf450'].includes(fd.get('perfilShopee')) ? fd.get('perfilShopee') : 'cnpj';
     S.settings.params = params; await salvarSettings(); toast('Parâmetros salvos.');
   },
   async faixas(fd) {
@@ -902,13 +940,15 @@ const forms = {
     if (!nome) return toast('Informe o nome do canal.');
     const faixas = [];
     for (let i = 0; fd.has('de-' + i) && i < 20; i++) {
-      const de = i === 0 ? 0 : num(fd.get('de-' + i)), comissao = Math.min(num(fd.get('com-' + i)), 90) / 100, taxaFixa = num(fd.get('taxa-' + i));
-      if (i === 0 || de > 0 || fd.get('com-' + i) !== '' || fd.get('taxa-' + i) !== '') faixas.push({ de, comissao, taxaFixa });
+      const de = i === 0 ? 0 : num(fd.get('de-' + i)), comissao = Math.min(num(fd.get('com-' + i)), 90) / 100, taxaFixa = num(fd.get('taxa-' + i)), taxaPct = Math.min(num(fd.get('pct-' + i)), 90) / 100;
+      if (i === 0 || de > 0 || fd.get('com-' + i) !== '' || fd.get('taxa-' + i) !== '' || taxaPct > 0) faixas.push({ de, comissao, taxaFixa, ...(taxaPct > 0 ? { taxaPct } : {}) });
     }
     if (new Set(faixas.map(f => f.de)).size !== faixas.length) return toast('Duas faixas começam no mesmo valor. Ajuste o "a partir de".');
+    if (faixas.every(f => f.comissao + (f.taxaPct || 0) >= 0.95)) return toast('Comissão + tarifa % somam 95% ou mais em todas as faixas: não sobra preço possível.');
+    const freteUnidade = UNID_FRETE[fd.get('freteUnidade')] ? fd.get('freteUnidade') : 'anuncio';
     const id = S.editCanal;
     const freteAPartir = num(fd.get('freteAPartir')), freteVendedor = num(fd.get('freteVendedor'));
-    S.settings.canais = canais().map(x => x.id === id ? { ...x, nome, cor: HEX.test(cor) ? cor : undefined, faixas, comissao: Math.max(...faixas.map(f => f.comissao)), freteAPartir, freteVendedor } : x);
+    S.settings.canais = canais().map(x => x.id === id ? { ...x, nome, cor: HEX.test(cor) ? cor : undefined, faixas, comissao: Math.max(...faixas.map(f => f.comissao)), freteAPartir, freteVendedor, freteUnidade } : x);
     S.editCanal = null; await salvarSettings(); toast('Canal salvo.'); render();
   },
   async canal(fd) {

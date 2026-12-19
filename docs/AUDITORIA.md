@@ -37,3 +37,62 @@ Três preços por pedido: **redes sociais**, **mínimo** (−3%) e **marketplace
 ## Decisões
 - Reaproveitar o motor **intacto**; nova interface só para os recursos do MVP.
 - Recursos do original que o motor suporta mas a nova interface ainda não expõe: fornadas/lote, kits, preço travado, status de pedido, PDF/WhatsApp, registro de compras de filamento, faixas de comissão editáveis.
+
+# Auditoria matemática (dez/2026)
+
+Desvios do motor original ficam marcados com `MAKER` em `public/engine.js`. Rodar `scripts/extract-engine.sh` de novo apaga esses desvios.
+
+## Fórmulas
+
+- **Custo de produção** = filamento + perdas + energia + depreciação + manutenção + mão de obra do pedido + reserva de falhas + embalagens/adicionais + custos indiretos (R$/h × horas).
+- **Preço** (por faixa de taxa do canal): `P = (custo + frete fixo do vendedor + anúncios × taxaFixa) / (1 − impostos − operação − comissão − taxaPct − margem)`. Faixas com denominador ≤ 0 são puladas. Se nenhuma faixa fecha a conta na margem mínima, `pisoValido = false`: a interface avisa e bloqueia o salvamento (o preço 0 nunca vira recomendação).
+- **Tarifas por anúncio** = `comissão × preço + anúncios × taxaFixa + taxaPct × preço`.
+- **Lucro** = preço − impostos − operação − comissão − tarifas − frete do vendedor − custo de produção. O frete pago pelo cliente aparece só no "total cobrado do cliente". Ele não entra no lucro.
+- **Kits**: `anúncios = teto(quantidade ÷ peças por anúncio)`. Quando sobram peças (`kitIncompleto`), a venda em marketplace mostra o aviso e não salva, e a quantidade nunca é alterada. A sobra pode virar outro orçamento.
+- **Arredondamento**: vitrine ,90/,4,90, nunca abaixo do piso. No marketplace, depois do arredondamento, o preço sobe de vitrine enquanto a margem real ficar abaixo da mínima. Isso pode acontecer quando o arredondamento cai numa faixa mais cara: na Shopee, R$84,90 em vez de R$79,90 derrubava a margem para 19,9% com mínima de 25%.
+
+## Mão de obra × operação × indiretos
+
+| Parâmetro | O que cobre | Base |
+|---|---|---|
+| Operação (`percOperacional`) | rotina de todo pedido: fatiar, tirar da mesa, embalar, atender | % do preço |
+| Mão de obra (`maoObraValor`, no orçamento) | trabalho específico do pedido: pintura, montagem, modelagem | R$ por pedido |
+| Custos indiretos (`custosIndiretosHora`) | internet, software, aluguel | R$ por hora de impressão |
+| Máquina | energia, depreciação, manutenção da impressora | por hora de impressão |
+
+`maoObraPadrao` existe em `DEFAULT_CONFIG`, mas não é usado. Ficou lá para manter a compatibilidade.
+
+## Canais (padrões para quem ainda não salvou os próprios canais)
+
+Valores de **referência**. Vêm de fontes secundárias, porque os sites oficiais não abriram neste ambiente. Variam por categoria, logística e data. Todos são editáveis em *Custos e margens → Canais de venda*. Canais já salvos não são sobrescritos.
+
+| Canal | Faixas (a partir do preço do anúncio) |
+|---|---|
+| Mercado Livre Clássico 12% / Premium 17% | até R$12,50: tarifa de 50% do preço · R$12,50: R$6,25 · R$29: R$6,50 · R$50: R$6,75 · R$79: sem tarifa fixa (frete grátis por conta do vendedor) |
+| Shopee | até R$9: 20% + 50% do preço · R$9: 20% + R$4,50 · R$80: 14% + R$16 · R$100: 14% + R$20 · R$200–R$499,99: 14% + R$26 · acima de R$500: **não confirmado**, segue a última faixa |
+| Shopee, perfil CPF com mais de 450 pedidos em 90 dias | + R$3 por item vendido (anúncio), em todas as faixas. CNPJ e CPF abaixo do limite não pagam. |
+
+**Envio pago pelo vendedor**: o valor vem do padrão do canal ou do orçamento, e a unidade é escolhida no canal.
+- *Por anúncio*: soma à tarifa de cada anúncio, a partir do "a partir de".
+- *Por pedido*: uma vez.
+- *Por peça*: × quantidade.
+
+Os dois últimos entram como custo fixo do marketplace.
+
+## Validações
+
+- Ao salvar *Custos e margens*, cada caso é validado separadamente. Vendas diretas e marketplace precisam ter soma de impostos + operação + (maior comissão) + margem abaixo de 100% e margem mínima entre zero e a margem desejada.
+- Faixas: o canal é recusado se comissão + tarifa % ≥ 95% em todas as faixas.
+- No orçamento, a soma é conferida com a margem da categoria escolhida (antes o marketplace usava a margem das vendas diretas).
+
+## Limitações
+
+- Diferenças por categoria, peso e medidas não são calculadas. O maker ajusta a comissão do canal e informa o frete no orçamento.
+- Regras de frete grátis do ML mudam conforme reputação e tipo de envio (Full/Flex). O motor só aplica o limiar "a partir de" no modo *por anúncio*.
+- Orçamentos antigos não são alterados no banco. Ao abrir um orçamento de marketplace salvo com kit incompleto, ele é recalculado com anúncios inteiros (exceto se o preço estiver travado) e só pode ser salvo de novo com uma quantidade que feche os kits.
+
+## Testes (executados em 19/12/2026)
+
+- `npm test`: 11 testes. Os autotestes originais passam. Os novos cobrem: kits 3 e 5 × quantidades 1, 4, 5, 6, 9, 10, 11; tarifa % do preço; margem depois do arredondamento (com os casos reais 28,23/31,03); frete fixo; piso inválido; custos zerados e extremos; transições de faixa da Shopee. Testes de mutação confirmam que eles pegam: anúncio fracionado, falta de conferência da margem, tarifa % ignorada.
+- `tests/e2e/smoke.mjs` (tema claro e escuro): kit incompleto bloqueia, margem mínima > desejada bloqueada, perfil CPF salvo e aplicado, envio por pedido separado.
+- `npm run test:db`: passa. Nenhuma migração foi necessária (as configurações ficam em `user_settings.config`, jsonb).
