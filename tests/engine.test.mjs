@@ -33,3 +33,76 @@ test('caso de referência: 4 peças, 120 g PLA a R$120/kg, 5h30 na A1, mão de o
   assert.ok(r.categorias.social.b.lucro > 0);
   assert.ok(r.categorias.social.preco >= r.categorias.social.pricing.precoMinimo);
 });
+
+// ---- Auditoria matemática (dez/2026) ----
+// 28,23 e 31,03: sem a conferência, a vitrine sobe para 84,90/104,90 (faixa mais cara da Shopee) e a margem cai para 19,9%/23,5%
+const calc = (p, cfg = E.DEFAULT_CONFIG, faixas = E.FAIXAS_SHOPEE_2026) =>
+  E.calcPedidoCore({ quantidade: 1, materiaisItens: [], tempoImpressao: 0, maoObraValor: 20, extrasItens: [],
+    canalVendaId: 'mk', categoriaVenda: 'ecommerce', ...p }, cfg, null, null, [], [{ id: 'mk', nome: 'MK', faixas }], []);
+
+test('kits: anúncios sempre inteiros e sobra sinalizada (kits de 3 e 5)', () => {
+  const esperado = { 3: { 1: [1, 1], 4: [2, 1], 5: [2, 2], 6: [2, 0], 9: [3, 0], 10: [4, 1], 11: [4, 2] },
+                     5: { 1: [1, 1], 4: [1, 4], 5: [1, 0], 6: [2, 1], 9: [2, 4], 10: [2, 0], 11: [3, 1] } };
+  for (const kit of [3, 5]) for (const q of [1, 4, 5, 6, 9, 10, 11]) {
+    const e = calc({ quantidade: q, pecasPorAnuncio: kit }).categorias.ecommerce;
+    assert.deepEqual([e.anuncios, e.kitIncompleto], esperado[kit][q], `qtd ${q} kit ${kit}`);
+    assert.ok(Number.isInteger(e.anuncios));
+    const b = e.pricing.breakdown(e.preco);
+    assert.ok(Math.abs(b.taxaFixaV / e.anuncios - b.faixa.taxaFixa) < 1e-9, 'tarifa fixa por anúncio inteira');
+  }
+});
+
+test('custo de produção considera todas as peças, independente do kit', () => {
+  assert.equal(calc({ quantidade: 6, pecasPorAnuncio: 5 }).custoTotal, calc({ quantidade: 6, pecasPorAnuncio: 1 }).custoTotal);
+});
+
+test('tarifa proporcional ao preço (taxaPct) entra no preço e no detalhamento', () => {
+  const faixas = [{ de: 0, comissao: 0.12, taxaPct: 0.5 }, { de: 12.5, comissao: 0.12, taxaFixa: 6.25 }];
+  const pr = E.computePricing(3, E.cfgMarketplace(E.DEFAULT_CONFIG), E.faixasDoCanal({ faixas }), 1);
+  const b = pr.breakdown(10);
+  assert.ok(Math.abs(b.taxaFixaV - 5) < 1e-9, `50% de R$10 = R$5 (veio ${b.taxaFixaV})`);
+  assert.match(E.descreverFaixa(E.faixasDoCanal({ faixas })[0]), /50/);
+  assert.ok(pr.recomendado.preco > 0 && pr.breakdown(pr.recomendado.preco).margemReal >= E.cfgMarketplace(E.DEFAULT_CONFIG).percMargemMinima - 1e-9);
+});
+
+test('margem do marketplace conferida DEPOIS do arredondamento (salto de faixa 79,99 → 80)', () => {
+  const apertado = { ...E.DEFAULT_CONFIG, percMargemMinimaMarketplace: E.DEFAULT_CONFIG.percMargemMarketplace };
+  for (const [cfg, mo] of [E.DEFAULT_CONFIG, apertado].flatMap(c => [28.23, 31.03, ...Array.from({ length: 200 }, (_, i) => 5 + i * 0.37)].map(mo => [c, mo]))) {
+    const r = calc({ maoObraValor: mo }, cfg);
+    const e = r.categorias.ecommerce, b = e.pricing.breakdown(e.preco);
+    assert.ok(b.margemReal >= E.cfgMarketplace(cfg).percMargemMinima - 1e-9, `mo ${mo}: preço ${e.preco} margem ${b.margemReal}`);
+    assert.ok(Math.abs(b.lucro - (e.preco - b.impostoV - b.operacionalV - b.comissaoV - r.custoTotal)) < 1e-6, 'lucro = preço exibido − taxas − custo');
+  }
+});
+
+test('frete fixo do vendedor entra só no custo do marketplace', () => {
+  const sem = calc({ quantidade: 2 }), com = calc({ quantidade: 2, freteVendedorFixo: 20 });
+  assert.equal(com.custoTotal, sem.custoTotal);
+  assert.equal(com.categorias.social.preco, sem.categorias.social.preco);
+  assert.ok(com.categorias.ecommerce.preco > sem.categorias.ecommerce.preco);
+  assert.equal(com.categorias.ecommerce.freteFixo, 20);
+});
+
+test('configuração impossível: piso inválido nunca vira recomendação', () => {
+  const cfg = { ...E.DEFAULT_CONFIG, percMargemMarketplace: 0.9, percMargemMinimaMarketplace: 0.9 };
+  const pr = E.computePricing(10, E.cfgMarketplace(cfg), E.faixasDoCanal({ faixas: E.FAIXAS_SHOPEE_2026 }), 1);
+  assert.equal(pr.pisoValido, false);
+  assert.ok(E.somaPercentuais(E.cfgMarketplace(cfg), 0.2) >= 1);
+});
+
+test('custos zerados e valores extremos não quebram o cálculo', () => {
+  const z = calc({ maoObraValor: 0 });
+  assert.equal(z.custoTotal, 0);
+  for (const c of Object.values(z.categorias)) assert.ok(Number.isFinite(c.preco) && c.preco >= 0);
+  const g = calc({ quantidade: 100000, maoObraValor: 1e6, pecasPorAnuncio: 7 });
+  for (const c of Object.values(g.categorias)) assert.ok(Number.isFinite(c.preco) && c.preco > 0);
+});
+
+test('Shopee: transições de faixa 79,99 / 80 / 99,99 / 100 / 199,99 / 200', () => {
+  const f = E.faixasDoCanal({ faixas: E.FAIXAS_SHOPEE_2026 });
+  const pr = E.computePricing(10, E.cfgMarketplace(E.DEFAULT_CONFIG), f, 1);
+  for (const [preco, com, fixa] of [[79.99, .20, 4.5], [80, .14, 16], [99.99, .14, 16], [100, .14, 20], [199.99, .14, 20], [200, .14, 26]]) {
+    const b = pr.breakdown(preco);
+    assert.equal(b.faixa.comissao, com, `R$${preco}`); assert.equal(b.faixa.taxaFixa, fixa, `R$${preco}`);
+  }
+});

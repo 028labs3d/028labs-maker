@@ -94,7 +94,8 @@ function custoHoraImpressora(imp){
 function faixasDoCanal(canal){
   if (!canal) return [{ de:0, comissao:0, taxaFixa:0 }];
   const f = (Array.isArray(canal.faixas) && canal.faixas.length) ? canal.faixas : [{ de:0, comissao:canal.comissao||0, taxaFixa:canal.taxaFixa||0 }];
-  const out = f.map(x=>({ de:Math.max(0,+x.de||0), comissao:Math.max(0,+x.comissao||0), taxaFixa:Math.max(0,+x.taxaFixa||0) })).sort((a,b)=>a.de-b.de);
+  // MAKER: taxaPct = tarifa "fixa" proporcional ao preço do anúncio (ex.: ML abaixo de R$12,50 cobra 50% do preço)
+  const out = f.map(x=>({ de:Math.max(0,+x.de||0), comissao:Math.max(0,+x.comissao||0), taxaFixa:Math.max(0,+x.taxaFixa||0), taxaPct:Math.min(0.95, Math.max(0,+x.taxaPct||0)) })).sort((a,b)=>a.de-b.de);
   out[0].de = 0; // a primeira faixa sempre começa em R$0
   return out;
 }
@@ -149,7 +150,7 @@ function arredondar90(v, piso){
   if (!(v > 0)) return 0;
   // MAKER (desvio do original): acima de R$30 (finais 4,90/9,90), desce para a vitrine de baixo quando a
   // unidade passa dela em até 2 (x0–x2 → x9,90 anterior; x5–x7 → x4,90) e sobe nos demais (x3–x4, x8–x9).
-  if (v >= VITRINE_LIMITE_49) { const ab = vitrineAbaixo(v); return v - ab < 3.1 - 1e-9 && ab + 1e-9 >= (piso || 0) ? ab : vitrineAcima(v); }
+  if (v >= VITRINE_LIMITE_49) { const ab = vitrineAbaixo(v); return v - ab < 3.1 - 1e-9 && ab + 1e-9 >= (piso || 0) ? ab : vitrineAcima(Math.max(v, piso || 0)); }
   const abaixo = vitrineAbaixo(v);
   if (abaixo > 0 && v - abaixo <= v * VITRINE_TOLERANCIA + 1e-9 && abaixo + 1e-9 >= (piso || 0)) return abaixo;
   return vitrineAcima(v);
@@ -171,7 +172,7 @@ function canalCobraTaxa(canal){ return !!canal && faixasDoCanal(canal).some(f=>f
 function faixasDoCanalId(canalVendaId, canaisCat){ return faixasDoCanal((canaisCat||[]).find(c=>c.id===canalVendaId)); }
 function faixaParaPreco(faixas, precoItem){ let f = faixas[0]; faixas.forEach(x=>{ if (precoItem >= x.de - 1e-9) f = x; }); return f; }
 function maiorComissaoCanal(canal){ return faixasDoCanal(canal).reduce((m,f)=>Math.max(m,f.comissao),0); }
-function descreverFaixa(f){ if (!(f.comissao>0) && !(f.taxaFixa>0)) return 'sem taxa'; return `${fmtP(f.comissao)}${f.taxaFixa>0?` + ${fmtR(f.taxaFixa)} por venda`:''}`; }
+function descreverFaixa(f){ if (!(f.comissao>0) && !(f.taxaFixa>0) && !(f.taxaPct>0)) return 'sem taxa'; return `${fmtP(f.comissao)}${f.taxaFixa>0?` + ${fmtR(f.taxaFixa)} por venda`:''}${f.taxaPct>0?` + tarifa de ${fmtP(f.taxaPct)} do preço`:''}`; }
 // Mantida por compatibilidade: comissão percentual da primeira faixa.
 function comissaoDoCanal(canalVendaId, canaisCat){ return faixasDoCanalId(canalVendaId, canaisCat)[0].comissao; }
 
@@ -206,7 +207,7 @@ function computePricing(custoTotal, cfg, faixas, qtd){
   function resolver(percMargem){
     let melhor = null;
     faixas.forEach((f,i)=>{
-      const denom = 1 - percFixos - f.comissao - percMargem;
+      const denom = 1 - percFixos - f.comissao - (f.taxaPct||0) - percMargem;
       if (denom <= 0) return;
       const P = (custoTotal + q*f.taxaFixa) / denom;
       const cand = Math.max(P, f.de*q);
@@ -227,7 +228,7 @@ function computePricing(custoTotal, cfg, faixas, qtd){
     const impostoV = preco * (cfg.percImpostos||0);
     const operacionalV = preco * (cfg.percOperacional||0);
     const comissaoPctV = preco * f.comissao;
-    const taxaFixaV = preco > 0 ? q * f.taxaFixa : 0;
+    const taxaFixaV = preco > 0 ? q * f.taxaFixa + preco * (f.taxaPct||0) : 0;
     const comissaoV = comissaoPctV + taxaFixaV;
     const lucro = preco - custoTotal - impostoV - operacionalV - comissaoV;
     const margemReal = preco > 0 ? lucro / preco : 0;
@@ -240,7 +241,8 @@ function computePricing(custoTotal, cfg, faixas, qtd){
   const promocional = breakdown(precoRecomendado * (1 - (cfg.descPromocional||0)));
   const atacado = breakdown(precoRecomendado * (1 - (cfg.descAtacado||0)));
 
-  return { precoMinimo, recomendado, promocional, atacado, percentuaisValidos, breakdown };
+  // MAKER: pisoValido=false quando nenhuma faixa atinge a margem mínima (precoMinimo 0 NÃO é recomendação)
+  return { precoMinimo, recomendado, promocional, atacado, percentuaisValidos, pisoValido: precoMinimoRes !== null, breakdown };
 }
 
 // Gera a lista individual de fornadas (Prioridade 1 do documento de spec): cada fornada cheia
@@ -433,8 +435,13 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
   // Kit: no marketplace a taxa fixa e a faixa de comissão valem por ANÚNCIO vendido. Um kit de 5
   // chaveiros paga a taxa fixa uma vez só — por isso o marketplace calcula sobre qtd ÷ peças do kit.
   const kit = Math.max(1, Math.floor(p.pecasPorAnuncio||1));
-  const anuncios = qtd > 0 ? qtd / kit : 0;
-  const pricingEcom = computePricing(custoTotal, cfgMarketplace(cfg), faixasDoCanal(canalEcom), anuncios);
+  // MAKER: anúncios sempre inteiros (6 peças em kits de 5 = 2 anúncios, não 1,2); kitIncompleto sinaliza a sobra
+  // para a interface bloquear o salvamento — a quantidade nunca é alterada aqui.
+  const anuncios = qtd > 0 ? Math.ceil(qtd / kit - 1e-9) : 0;
+  const kitIncompleto = qtd > 0 ? qtd % kit : 0;
+  // MAKER: frete pago pelo vendedor por pedido/por unidade (valor já resolvido pela interface): custo só do marketplace
+  const freteFixoEcom = Math.max(0, +p.freteVendedorFixo || 0);
+  const pricingEcom = computePricing(custoTotal + freteFixoEcom, cfgMarketplace(cfg), faixasDoCanal(canalEcom), anuncios);
   const pricingSocial = computePricing(custoTotal, cfg, SEM_TAXA, qtd);
   // Atacado automático: só nas vendas diretas (redes sociais e mínima), a partir de N peças.
   const atacadoAtivo = (cfg.atacadoQtdMin||0) > 0 && qtd >= cfg.atacadoQtdMin && (cfg.descAtacado||0) > 0;
@@ -447,14 +454,18 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
   // Todos os preços de vitrine terminam em ,90 — por peça nas vendas diretas, por anúncio no marketplace.
   const pisoAnuncio = anuncios > 0 ? pricingEcom.precoMinimo / anuncios : 0;
   const pisoPecaSocial = qtd > 0 ? pricingSocial.precoMinimo / qtd : 0;
-  const precoAnuncio = anuncios > 0 ? arredondar90(pricingEcom.recomendado.preco / anuncios + acrescimoPeca * kit, pisoAnuncio) : 0;
+  let precoAnuncio = anuncios > 0 ? arredondar90(pricingEcom.recomendado.preco / anuncios + acrescimoPeca * kit, pisoAnuncio) : 0;
+  // MAKER: com faixas, subir de preço pode cair numa faixa mais cara; confere a margem DEPOIS do arredondamento
+  // e sobe de vitrine até respeitar a margem mínima do marketplace (o preço exibido é o usado no lucro).
+  const margemMinEcom = cfgMarketplace(cfg).percMargemMinima || 0;
+  for (let i = 0; i < 60 && precoAnuncio > 0 && pricingEcom.pisoValido && pricingEcom.breakdown(precoAnuncio * anuncios).margemReal < margemMinEcom - 1e-9; i++) precoAnuncio = vitrineAcima(precoAnuncio + 0.01);
   // Kit nas redes sociais: só informativo (valor de vitrine do kit), não muda o total do pedido.
   const kitSocial = Math.max(1, Math.floor(p.pecasPorKitSocial||1));
   const fatorMinima = 1 - (cfg.descMinima||0);
   // Venda mínima no marketplace: o anúncio com o mesmo desconto da venda mínima, nunca abaixo do piso do marketplace.
   const precoAnuncioMinimo = anuncios > 0 ? arredondar90((pricingEcom.recomendado.preco / anuncios) * fatorMinima + acrescimoPeca * kit, pisoAnuncio) : 0;
   const categorias = {
-    ecommerce: { id:'ecommerce', pricing: pricingEcom, preco: precoAnuncio * anuncios, canal: canalEcom, kit, precoAnuncio },
+    ecommerce: { id:'ecommerce', pricing: pricingEcom, preco: precoAnuncio * anuncios, canal: canalEcom, kit, precoAnuncio, anuncios, kitIncompleto, freteFixo: freteFixoEcom },
     social:    { id:'social',    pricing: pricingSocial, preco: arredondar90(socialUnitBruto, pisoPecaSocial) * qtd,
                  kitSocial, precoKit: 0 },
     minima:    { id:'minima',    pricing: pricingSocial, preco: Math.min(arredondarMinima(socialUnitBruto * fatorMinima, pisoPecaSocial), arredondar90(socialUnitBruto, pisoPecaSocial)) * qtd,
