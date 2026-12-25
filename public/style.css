@@ -316,7 +316,7 @@ td.neg { color: var(--err); font-weight: 600; }
 .resumo-real { margin: 0 0 4px; }
 .seg .pill { color: var(--txt); }
 /* seletor de canal (quadros) + cartão do preço: a cor do canal aparece em degradê nos detalhes */
-.canais-sel { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.canais-sel { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 12px; } /* sempre um embaixo do outro */
 .canal-tile { --acc: #833ab4; --acc2: #e1306c; display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; font: inherit; color: var(--head); cursor: pointer;
   border: 1.5px solid var(--line); border-radius: 14px; background: var(--card); transition: border-color .15s, box-shadow .2s, transform .15s; }
 .canal-tile:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--acc2) 55%, var(--line)); }
