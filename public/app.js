@@ -146,7 +146,7 @@ const PARAMS = [
   ['percMargemMinima', 'Margem mínima — vendas diretas', 'pct', 'Define o piso de segurança.'],
   ['percMargemMarketplace', 'Margem desejada — marketplace', 'pct', 'Costuma ser menor que a das vendas diretas, porque a comissão já pesa no preço e o comprador compara anúncios.'],
   ['percMargemMinimaMarketplace', 'Margem mínima — marketplace', 'pct', 'Piso de segurança dos anúncios.'],
-  ['descMinima', 'Desconto do preço mínimo', 'pct', 'Para clientes frequentes e negociação.'],
+  ['descMinima', 'Desconto do preço mínimo no marketplace', 'pct', 'Nas vendas diretas, o preço de negociação é o menor valor que ainda dá a margem mínima.'],
   ['descAtacado', 'Desconto de atacado', 'pct', 'Aplicado nas vendas diretas a partir da quantidade abaixo.'],
   ['atacadoQtdMin', 'Atacado a partir de (peças)', 'num', '0 desliga o atacado.'],
   ['potenciaPadraoW', 'Impressora de referência: potência média (W)', 'num', 'Usada quando o orçamento não escolhe impressora.'],
@@ -765,7 +765,13 @@ function tabelaComparacao(d, ec, lista) {
   });
   const melhor = linhas.reduce((a, x) => x.b.lucro > a.b.lucro ? x : a);
   const degraus = linhas.filter(x => x.deg);
-  return `<div class="table-wrap"><table class="comp-ml"><thead><tr><th>Canal</th><th>Faixa aplicada</th><th class="num">Comissão</th><th class="num">Tarifa fixa</th><th class="num">Envio</th><th class="num">Total de taxas</th><th class="num">Lucro líquido</th><th class="num">Margem</th></tr></thead><tbody>
+  // ordenação por coluna (clique no título); padrão: maior lucro primeiro
+  const o = S.compOrd || { col: 'lucro', dir: -1 }, val = {
+    canal: x => x.ch.nome.toLowerCase(), comissao: x => x.b.comissaoPctV, tarifa: x => x.tar, envio: x => x.env,
+    taxas: x => x.b.comissaoPctV + x.tar + x.env, lucro: x => x.b.lucro, margem: x => x.b.margemReal }[o.col] || (x => x.b.lucro);
+  linhas.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * o.dir);
+  const th = (col, rot, num = true) => `<th class="${num ? 'num ' : ''}ord${o.col === col ? ' on' : ''}" aria-sort="${o.col === col ? (o.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-action="comp-ord" data-col="${col}">${rot}${o.col === col ? (o.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
+  return `<div class="table-wrap"><table class="comp-ml"><thead><tr>${th('canal', 'Canal', false)}<th>Faixa aplicada</th>${th('comissao', 'Comissão')}${th('tarifa', 'Tarifa fixa')}${th('envio', 'Envio')}${th('taxas', 'Total de taxas')}${th('lucro', 'Lucro líquido')}${th('margem', 'Margem')}</tr></thead><tbody>
     ${linhas.map(x => `<tr${x === melhor ? ' class="melhor"' : ''}><td><span class="cor-dot" data-cor="${corCanal(x.ch)}"></span>${esc(x.ch.nome)}${x === melhor ? ' <span class="badge">maior lucro</span>' : ''}${x.deg ? ' <span class="badge warn">perto de degrau</span>' : ''}</td><td class="small">${esc(E.descreverFaixa(x.b.faixa))}</td><td class="num">${fmtR(x.b.comissaoPctV)} (${fmtP(x.b.faixa.comissao)})</td><td class="num">${fmtR(x.tar)}</td><td class="num">${fmtR(x.env)}</td><td class="num">${fmtR(x.b.comissaoPctV + x.tar + x.env)}</td><td class="num${x.b.lucro < 0 ? ' neg' : ''}">${fmtR(x.b.lucro)}</td><td class="num">${fmtP(x.b.margemReal)}</td></tr>`).join('')}
     </tbody></table></div>
     <p class="small muted">Preço testado: ${fmtR(pa)} por anúncio${q > 1 ? ` × ${q} anúncios` : ''}. O lucro já desconta custo de produção, impostos, operação, comissão (com ads/afiliado do canal), tarifas e envio.${linhas.some(x => ehML(x.ch)) ? ' O Premium do ML cobra mais, mas oferece parcelamento sem juros e mais exposição.' : ''}</p>
@@ -1042,6 +1048,14 @@ const actions = {
     if (!confirm('Excluir? Cálculos salvos que usam este item continuam no histórico.')) return;
     const t = b.dataset.t; ok(await sb.from(t).delete().eq('id', b.dataset.id));
     S[t] = lista(t).filter(x => x.id !== b.dataset.id); render();
+  },
+  'comp-ord'(b) {
+    const col = b.dataset.col, o = S.compOrd || { col: 'lucro', dir: -1 };
+    // mesma coluna inverte; coluna nova começa do maior (canal: A→Z)
+    S.compOrd = o.col === col ? { col, dir: -o.dir } : { col, dir: col === 'canal' ? 1 : -1 };
+    const el = document.getElementById('comp-tab'); if (!el) return;
+    const d = S.draft, r = calcular(d); el.innerHTML = tabelaComparacao(d, r.categorias.ecommerce, canais().filter(ch => E.faixasDoCanal(ch).some(f => f.comissao > 0 || f.taxaFixa > 0))); pintar(); rotular(el);
+    el.querySelector(`[data-col="${col}"]`)?.focus();
   },
   deck(b) {
     const d = S.draft, k = b.dataset.canal;

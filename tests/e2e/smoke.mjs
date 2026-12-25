@@ -309,6 +309,15 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const comp = page.locator('table.comp-ml tbody tr');
   const lucroDe = async nome => { const t = await comp.filter({ hasText: nome }).locator('td').nth(6).textContent(); return parseFloat(t.replace(/[^0-9,-]/g, '').replace(',', '.')); };
   check(await comp.count() === 4 && await lucroDe('Clássico') > await lucroDe('Premium') && await page.locator('table.comp-ml tr.melhor').count() === 1, 'Verificador: os 4 marketplaces no mesmo preço, Clássico lucra mais que Premium');
+  const lucros = async () => Promise.all((await comp.all()).map(async tr => parseFloat((await tr.locator('td').nth(6).textContent()).replace(/[^0-9,-]/g, '').replace(',', '.'))));
+  const l0 = await lucros();
+  check(l0.every((v, i) => !i || l0[i - 1] >= v) && (await comp.first().getAttribute('class')) === 'melhor', 'Verificador: ordenado por lucro (maior primeiro) por padrão');
+  await page.click('[data-action=comp-ord][data-col=lucro]'); await page.waitForTimeout(80);
+  const l1 = await lucros();
+  await page.click('[data-action=comp-ord][data-col=canal]'); await page.waitForTimeout(80);
+  const nomes = await comp.locator('td:first-child').allTextContents();
+  check(l1.every((v, i) => !i || l1[i - 1] <= v) && nomes[0].includes('Mercado Livre') && await page.getAttribute('th.ord.on', 'aria-sort') === 'ascending', 'Verificador: clicar no título ordena e inverte a coluna');
+  await page.click('[data-action=comp-ord][data-col=lucro]'); await page.waitForTimeout(80);
   await page.fill('#c-teste', '84.90'); await page.waitForTimeout(100);
   const ver = (await page.textContent('#comp-tab')).replace(/\u00a0/g, ' ');
   check(ver.includes('Preço testado: R$ 84,90') && ver.includes('Degraus de faixa') && ver.includes('Shopee: vendendo a R$ 79,99') && await page.evaluate(() => document.activeElement?.id) === 'c-teste', 'Verificador: preço testado sem perder o foco e alerta de degrau da Shopee');

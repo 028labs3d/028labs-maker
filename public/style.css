@@ -349,3 +349,4 @@ td.neg { color: var(--err); font-weight: 600; }
 .det-h { margin: 14px 0 2px; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .resumo .kv.sub b { color: var(--head); }
 .resumo .kv.sub span { font-weight: 600; }
+th.ord button { all: unset; cursor: pointer; text-transform: inherit; letter-spacing: inherit; } th.ord button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; } th.ord.on { color: var(--head); }

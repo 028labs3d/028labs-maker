@@ -11,7 +11,7 @@ test('preço mínimo não é engolido pelos degraus de R$5 (custo R$18,42 → re
   const r = E.calcPedidoCore({ quantidade: 1, materiaisItens: [], tempoImpressao: 0, maoObraValor: 18.42 / (1 + E.DEFAULT_CONFIG.percFalha), extrasItens: [], categoriaVenda: 'social' }, { ...E.DEFAULT_CONFIG, custosIndiretosHora: 0 }, null, null);
   assert.ok(r.categorias.minima.preco < r.categorias.social.preco, `mínima ${r.categorias.minima.preco} × social ${r.categorias.social.preco}`);
   assert.ok(r.categorias.minima.preco >= r.categorias.minima.pricing.precoMinimo);
-  assert.ok(r.categorias.minima.faixa.de < r.categorias.minima.preco && r.categorias.minima.faixa.ate === r.categorias.social.unit);
+  assert.ok(r.categorias.minima.faixa.de === r.categorias.minima.unit && r.categorias.minima.faixa.ate === r.categorias.social.unit); // negociação = piso da faixa
 });
 
 test('caso de referência: 4 peças, 120 g PLA a R$120/kg, 5h30 na A1, mão de obra R$10', () => {
@@ -25,7 +25,7 @@ test('caso de referência: 4 peças, 120 g PLA a R$120/kg, 5h30 na A1, mão de o
   assert.ok(Math.abs(r.custoTotal - 34.2015) < 0.001, `custoTotal ${r.custoTotal}`);
   assert.equal(r.categorias.social.preco, 71.6);      // 4 × 17,90 (vitrine)
   // mínima: 3% abaixo, arredondada para o ,90 de baixo (de real em real), nunca abaixo do piso
-  assert.equal(r.categorias.minima.preco, 67.6);      // 4 × 16,90
+  assert.equal(r.categorias.minima.preco, 63.6);      // 4 × 15,90 (piso da faixa)
   assert.ok(r.categorias.minima.preco >= r.categorias.minima.pricing.precoMinimo);
   assert.deepEqual(r.categorias.minima.faixa, { de: 15.9, ate: 17.9 }); // piso 34,20 ÷ 0,57 ÷ 4 = 15,00 → 15,90 até redes sociais 17,90
   assert.equal(r.categorias.ecommerce.precoAnuncio, 29.9); // R$31,07 por anúncio: unidade 1 → desce para 29,90 (piso 27,77)
@@ -104,5 +104,15 @@ test('Shopee: transições de faixa 79,99 / 80 / 99,99 / 100 / 199,99 / 200', ()
   for (const [preco, com, fixa] of [[79.99, .20, 4.5], [80, .14, 16], [99.99, .14, 16], [100, .14, 20], [199.99, .14, 20], [200, .14, 26]]) {
     const b = pr.breakdown(preco);
     assert.equal(b.faixa.comissao, com, `R$${preco}`); assert.equal(b.faixa.taxaFixa, fixa, `R$${preco}`);
+  }
+});
+
+test('negociação não fica igual ao preço cheio quando a vitrine arredonda para baixo', () => {
+  // preço calculado ~R$32/peça vira vitrine R$29,90 (regra x0–x2 desce); o mínimo tem de ser o piso da faixa, abaixo disso
+  for (const mo of [20, 24, 27, 30]) {
+    const r = E.calcPedidoCore({ quantidade: 2, materiaisItens: [], tempoImpressao: 0, maoObraValor: mo, extrasItens: [], categoriaVenda: 'social' }, { ...E.DEFAULT_CONFIG, custosIndiretosHora: 0 }, null, null, [], [], []);
+    const m = r.categorias.minima, s = r.categorias.social;
+    assert.equal(m.unit, m.faixa.de); assert.ok(m.preco >= m.pricing.precoMinimo - 1e-9);
+    assert.ok(m.unit <= s.unit); if (m.faixa.de < s.unit) assert.ok(m.unit < s.unit, `mo ${mo}: ${m.unit} × ${s.unit}`);
   }
 });

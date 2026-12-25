@@ -475,9 +475,13 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
   };
   Object.values(categorias).forEach(c=>{ c.b = c.pricing.breakdown(c.preco); c.unit = qtd>0 ? c.preco/qtd : 0; });
   // MAKER: faixa de negociação por peça — do menor ,90 que respeita a margem mínima até o preço de redes sociais
-  categorias.minima.faixa = { de: qtd > 0 ? Math.min(finoAcima90(pisoPecaSocial), categorias.social.unit) : 0, ate: categorias.social.unit };
+  categorias.minima.faixa = { de: qtd > 0 ? Math.min(finoAcima90(pisoPecaSocial + acrescimoPeca), categorias.social.unit) : 0, ate: categorias.social.unit };
+  // MAKER: o preço de negociação é o piso da faixa (menor ,90 que ainda dá a margem mínima). Antes saía do preço
+  // calculado com desconto e, quando a vitrine arredondava para baixo, ficava igual ao preço cheio.
+  if (qtd > 0) { const m = categorias.minima; m.preco = m.faixa.de * qtd; m.b = m.pricing.breakdown(m.preco); m.unit = m.faixa.de;
+    m.precoKit = precoKitSocial(m.faixa.de * kitSocial, pisoPecaSocial * kitSocial, m.faixa.de * kitSocial); }
   categorias.social.precoKit = precoKitSocial(socialUnitBruto * kitSocial, pisoPecaSocial * kitSocial, categorias.social.unit * kitSocial);
-  categorias.minima.precoKit = precoKitSocial(socialUnitBruto * fatorMinima * kitSocial, pisoPecaSocial * kitSocial, categorias.minima.unit * kitSocial);
+  if (!(qtd > 0)) categorias.minima.precoKit = 0;
   const trava = (p.precoTravado && p.precoTravado.total > 0) ? p.precoTravado : null;
   const categoria = trava && categorias[trava.categoria] ? trava.categoria
     : (categorias[p.categoriaVenda] ? p.categoriaVenda : 'social'); // orçamento é venda direta: padrão redes sociais
