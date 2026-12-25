@@ -789,7 +789,7 @@ function ajusteHtml(r, mk) {
   return `<div class="ajuste"><label for="c-ajuste" class="small">Ajustar preço ${un}: <b id="aj-val">${fmtR(u)}</b> <span class="muted" id="aj-luc">lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})</span>
       ${c.ajustado ? `<button type="button" class="btn link" data-action="aj-reset">voltar ao sugerido (${fmtR(lim.base)})</button>` : ''}</label>
     <input type="range" id="c-ajuste" data-cat="${k}" min="${lim.min.toFixed(2)}" max="${lim.max.toFixed(2)}" step="0.10" value="${u.toFixed(2)}" aria-describedby="aj-esc">
-    <div class="aj-esc small" id="aj-esc"><span>mínimo ${fmtR(lim.min)}</span><span>sugerido ${fmtR(lim.base)}</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
+    <div class="aj-esc small" id="aj-esc"><span>${fmtR(lim.min)} (−10%) · mínimo ${fmtR(lim.piso)}</span><span>sugerido ${fmtR(lim.base)}</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
 }
 function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas = '') {
   const fb = r.final, q = r.qtd || 1, mk = r.categoria === 'ecommerce', ch = mk ? ec.canal : null;

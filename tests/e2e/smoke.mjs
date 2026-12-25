@@ -320,6 +320,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.locator('#c-ajuste').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, String(mn));
   await page.waitForTimeout(150);
   check(await page.locator('.decidir-box .veredito.warn, .decidir-box .veredito.err').count() === 1 && await page.locator('.decidir li.v-warn, .decidir li.v-err').count() >= 1, 'Para decidir: no preço mínimo o veredito sai de "saudável" (âmbar/vermelho)');
+  check(await page.locator('.decidir-box .veredito.err').count() === 1 && (await page.textContent('.decidir-box')).includes('abaixo do piso'), 'Ajuste de preço: a barra desce até 10% abaixo do piso e o Para decidir avisa em vermelho');
   await page.click('[data-action=aj-reset]'); await page.waitForTimeout(120);
   check(await page.locator('[data-action=aj-reset]').count() === 0 && Math.abs(parseFloat(await page.locator('#c-ajuste').getAttribute('value')) - v0) < 0.01, 'Ajuste de preço: voltar ao sugerido restaura o preço');
   const lucros = async () => Promise.all((await comp.all()).map(async tr => parseFloat((await tr.locator('td').nth(6).textContent()).replace(/[^0-9,-]/g, '').replace(',', '.'))));
