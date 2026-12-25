@@ -229,7 +229,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-h', ''); await page.fill('#c-d', '1');
   check(await page.textContent('#calc-result') === com24h, 'P2: 1 dia dá o mesmo resultado que 24 horas');
   const fundo = sel => page.$eval(sel, e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].join(' '));
-  const canal = async id => { await page.click(`.canal-tile[data-canal="${id}"]`); await page.waitForTimeout(150); };
+  const canal = async id => { const l = () => page.locator(`#det-preco [data-action=deck][data-canal="${id}"]`); if (!(await l().count())) { await page.click('.canal-tile[data-canal^=canal-mercadolivre]'); await page.waitForTimeout(150); } await l().first().click(); await page.waitForTimeout(150); };
   const acc = sel => page.$eval(sel, e => getComputedStyle(e).getPropertyValue('--acc') + ' ' + getComputedStyle(e).getPropertyValue('--acc2'));
   check(await acc('.canal-tile[data-canal=direta]') === '#833ab4 #e1306c' && await acc('.canal-tile[data-canal=canal-shopee]') === '#ee4d2d #ff7337', 'Canais nas cores oficiais em degradê (Instagram roxo→rosa, Shopee laranja)');
   await canal('canal-mercadolivre');
@@ -299,13 +299,13 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   // P3: seletor de marketplace no cartão, seções recolhíveis, compras, impressora padrão, feedback, backup
   await page.goto(base + '/app.html#/calc');
   const anuncio = async () => +(await page.getAttribute('.resumo-card', 'data-anuncio'));
-  check(await page.locator('.canal-tile[data-canal^=canal-]').count() === 4, 'Canais: um quadro para cada marketplace (Shopee / ML Clássico / ML Premium / TikTok Shop)');
+  check(await page.locator('.canal-tile[data-canal^=canal-]').count() === 3, 'Canais: quadros Shopee, Mercado Livre (um só) e TikTok Shop');
   // Mercado Livre Clássico × Premium: taxas próprias, envio pago pelo vendedor e comparação
   await canal('canal-mercadolivre');
   const precoCl = await anuncio();
   check((await page.textContent('.resumo-card')).includes('10,0%'), 'ML: Clássico usa a comissão própria (editada para 10% no teste P2)');
   await canal('canal-mercadolivre-premium');
-  check((await page.textContent('.resumo-card')).includes('17,0%') && await anuncio() !== precoCl && await page.inputValue('#c-nome') === 'P2', 'ML: Premium recalcula com a comissão própria sem perder os dados');
+  check(await page.locator('.resumo-card .seg [data-canal=canal-mercadolivre-premium][aria-pressed=true]').count() === 1 && (await page.textContent('.resumo-card')).includes('17,0%') && await anuncio() !== precoCl && await page.inputValue('#c-nome') === 'P2', 'ML: Premium recalcula com a comissão própria sem perder os dados');
   const comp = page.locator('table.comp-ml tbody tr');
   const lucroDe = async nome => { const t = await comp.filter({ hasText: nome }).locator('td').nth(6).textContent(); return parseFloat(t.replace(/[^0-9,-]/g, '').replace(',', '.')); };
   check(await comp.count() === 4 && await lucroDe('Clássico') > await lucroDe('Premium') && await page.locator('table.comp-ml tr.melhor').count() === 1, 'Verificador: os 4 marketplaces no mesmo preço, Clássico lucra mais que Premium');

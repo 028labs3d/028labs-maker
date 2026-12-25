@@ -339,8 +339,10 @@ td.neg { color: var(--err); font-weight: 600; }
 .resumo-card .kv.total b { color: var(--acc2); }
 .resumo-card .seg { background: var(--bg); }
 .resumo-card .seg .pill { color: var(--muted); }
-.resumo-card .seg .pill.on, .resumo-card .seg .pill:has(input:checked) { background: linear-gradient(120deg, var(--acc), var(--acc2)); color: #fff; }
+.resumo-card .seg .pill.on, .resumo-card .seg .pill:has(input:checked) { background: linear-gradient(120deg, color-mix(in srgb, var(--acc) 40%, var(--acc2)), var(--acc2)); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .resumo-card .seg .pill.on b, .resumo-card .seg .pill:has(input:checked) b { color: #fff; }
 .resumo-card .resumo-real { color: var(--muted); }
-#calc-result .row .btn[data-action=salvar-calc]:not(:disabled) { background: linear-gradient(100deg, var(--acc, var(--blue)), var(--acc2, var(--blue))); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); border: 0; }
+#calc-result .row .btn[data-action=salvar-calc]:not(:disabled) { background: linear-gradient(100deg, color-mix(in srgb, var(--acc, var(--blue)) 40%, var(--acc2, var(--blue))), var(--acc2, var(--blue))); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); border: 0; }
 .canal-tile .ic .duo { display: flex; gap: 1px; } .canal-tile .ic .duo svg { width: 15px; height: 15px; }
+.canal-tile.sel .ic.propria { background: color-mix(in srgb, var(--acc2) 12%, transparent); border-color: color-mix(in srgb, var(--acc2) 45%, transparent); }
+.seg button.pill { border: 0; font: inherit; font-size: .8rem; background: transparent; }

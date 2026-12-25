@@ -786,17 +786,23 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom) {
   // Quadros de canal em cima (o escolhido com borda em degradê) e um cartão neutro com o preço; a cor do canal fica nos detalhes.
   const id = mk && ch ? ch.id : 'direta', todos = [{ id: 'direta', nome: 'Venda direta', sub: `${fmtR(cat.social.unit)} /peça`, ac: ACENTO_DIRETA, ic: 'direta' },
     ...canaisEcom.map(x => { const e = x.id === id ? ec : calcular({ ...d, categoriaVenda: 'ecommerce', canalVendaId: x.id }).categorias.ecommerce;
-      return { id: x.id, nome: x.nome, sub: `${fmtR(e.precoAnuncio)} /anúncio${e.kit > 1 ? ` (kit de ${e.kit})` : ''}`, ac: acento(x), ic: iconeCanal(x) }; })];
-  const anim = S.deckAnim === id ? ' entra' : ''; S.deckAnim = null;
-  const frente = todos.find(x => x.id === id) || todos[0];
+      return { id: x.id, nome: x.nome, sub: `${fmtR(e.precoAnuncio)} /anúncio${e.kit > 1 ? ` (kit de ${e.kit})` : ''}`, ac: acento(x), ic: iconeCanal(x), preco: e.precoAnuncio }; })];
+  // Mercado Livre Clássico e Premium viram um quadro só; a modalidade escolhe-se dentro do cartão
+  const mls = todos.filter(x => x.ic === 'ml'), mlSel = mls.find(x => x.id === id) || mls[0];
+  const quadros = todos.filter(x => x.ic !== 'ml' || x === mlSel).map(x => x.ic === 'ml' && mls.length > 1
+    ? { ...x, nome: 'Mercado Livre', sub: mls.map(m => fmtR(m.preco)).join(' · ') + ' /anúncio' } : x);
+  const anim = S.deckAnim === id || (mlSel && S.deckAnim === mlSel.id && mls.some(m => m.id === id)) ? ' entra' : ''; S.deckAnim = null;
+  const frente = todos.find(x => x.id === id) || todos[0], selQ = frente.ic === 'ml' ? mlSel.id : frente.id;
+  const modalidade = m => esc(m.nome.replace(/^mercado\s*livre\s*[-—]?\s*/i, '') || m.nome);
   return `<div id="det-preco" class="mt">
-    <div class="canais-sel" role="group" aria-label="Canal de venda">${todos.map(x => `<button type="button" class="canal-tile${x.id === frente.id ? ' sel' : ''}" data-action="deck" data-canal="${esc(x.id)}" data-acc="${x.ac.join(' ')}" aria-pressed="${x.id === frente.id}">
-      <span class="ic">${ICONES[x.ic]}</span><span class="tx"><b>${esc(x.nome)}</b><span class="small">${x.sub}</span></span></button>`).join('')}</div>
+    <div class="canais-sel" role="group" aria-label="Canal de venda">${quadros.map(x => `<button type="button" class="canal-tile${x.id === selQ ? ' sel' : ''}" data-action="deck" data-canal="${esc(x.id)}" data-acc="${x.ac.join(' ')}" aria-pressed="${x.id === selQ}">
+      <span class="ic${x.ic === 'ml' ? ' propria' : ''}">${ICONES[x.ic]}</span><span class="tx"><b>${esc(x.nome)}</b><span class="small">${x.sub}</span></span></button>`).join('')}</div>
     <div class="resumo resumo-card${anim}" data-canal="${esc(frente.id)}" data-acc="${frente.ac.join(' ')}"${mk ? ` data-anuncio="${ec.precoAnuncio}"` : ''}>
     <input type="hidden" name="canalVendaId" value="${esc(mk && ch ? ch.id : d.canalVendaId)}">${mk ? '<input type="hidden" name="categoriaVenda" value="ecommerce">' : ''}
     <div class="resumo-top"><span class="small resumo-rot">Preço de vitrine · ${mk && ch ? esc(ch.nome) : NOME_CAT[r.categoria]}</span><span class="badge">${mk ? esc(E.descreverFaixa(fb.faixa)) : 'sem comissão'}</span></div>
     <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>
     ${real > 0 ? `<p class="small calc-real resumo-real">Preço calculado: <b>${fmtR(real)}</b>. ${r.trava ? 'O preço está travado no valor combinado.' : r.descontoComercial > 0 ? `Com o desconto de ${fmtR(r.descontoComercial)}.` : Math.abs(fb.preco - real) < 0.005 ? '' : `O arredondamento para a vitrine ${fb.preco > real ? 'soma' : 'tira'} <b>${fmtR(Math.abs(fb.preco - real))}</b> ${fb.preco > real ? 'ao' : 'do'} seu preço.`}</p>` : ''}
+    ${frente.ic === 'ml' && mls.length > 1 ? `<div class="seg" role="group" aria-label="Modalidade do anúncio">${mls.map(m => `<button type="button" class="pill${m.id === id ? ' on' : ''}" data-action="deck" data-canal="${esc(m.id)}" aria-pressed="${m.id === id}">${modalidade(m)} <b>${fmtR(m.preco)}</b></button>`).join('')}</div>` : ''}
     ${mk ? '' : `<div class="seg">${pill('social', 'Preço cheio')}${pill('minima', 'Negociação')}</div>
       <p class="small resumo-real">Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça${kitS(cat[r.categoria])}</p>`}
     <div class="resumo-tiles"><div><span class="small">Custo de produção</span><b>${fmtR(r.custoTotal)}</b></div>
