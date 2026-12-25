@@ -196,6 +196,7 @@ function normalizeDraft(d) {
   x.extrasItens = Array.isArray(x.extrasItens) ? x.extrasItens : [];
   if (!Object.hasOwn(NOME_CAT, x.categoriaVenda)) x.categoriaVenda = 'social';
   if (!STATUS.includes(x.status)) x.status = 'Orçamento';
+  x.precoAjuste = x.precoAjuste && ['social', 'ecommerce'].includes(x.precoAjuste.categoria) && num(x.precoAjuste.unit) > 0 ? { categoria: x.precoAjuste.categoria, unit: num(x.precoAjuste.unit) } : null;
   x.vendas = (Array.isArray(x.vendas) ? x.vendas : []).filter(v => v && typeof v === 'object').slice(0, 100).map(v => ({ id: String(v.id || uid()).slice(0, 20),
     data: /^\d{4}-\d{2}-\d{2}$/.test(v.data) ? v.data : hoje(), qtd: Math.max(1, Math.floor(num(v.qtd))) || 1, valor: num(v.valor), lucro: num(v.lucro), extra: num(v.extra),
     canal: String(v.canal || 'direta').slice(0, 60), canalNome: String(v.canalNome || '').slice(0, 40), cliente: String(v.cliente || '').slice(0, 80) }));
@@ -341,7 +342,9 @@ function lerFormCalc(form) {
   }
   d.impressoraId = String(fd.get('impressoraId') || '');
   d.canalVendaId = String(fd.get('canalVendaId') || '');
-  d.categoriaVenda = String(fd.get('categoriaVenda') || d.categoriaVenda);
+  const novaCat = String(fd.get('categoriaVenda') || d.categoriaVenda);
+  if (novaCat !== d.categoriaVenda) d.precoAjuste = null; // trocar cheio/negociação volta ao preço sugerido
+  d.categoriaVenda = novaCat;
   d.cliente = String(fd.get('cliente') || '').slice(0, 120);
   d.data = /^\d{4}-\d{2}-\d{2}$/.test(fd.get('data')) ? fd.get('data') : hoje();
   d.status = STATUS.includes(fd.get('status')) ? fd.get('status') : 'Orçamento';
@@ -778,6 +781,16 @@ function tabelaComparacao(d, ec, lista) {
     ${degraus.length ? `<div class="alert warn"><b>Degraus de faixa</b><ul>${degraus.map(x => `<li>${esc(x.ch.nome)}: vendendo a <b>${fmtR(x.deg.preco)}</b> por anúncio você lucra <b>${fmtR(x.deg.ganho)}</b> a mais${q > 1 ? ' no pedido' : ''}, porque fica abaixo da faixa seguinte.</li>`).join('')}</ul></div>` : ''}`;
 }
 // Resumo didático do preço escolhido + leituras para decidir (lucro por hora, equilíbrio, piso, efeito do desconto)
+// Controle deslizante do preço: do mínimo (margem mínima) até 200% do sugerido, por peça ou por anúncio.
+function ajusteHtml(r, mk) {
+  const k = mk ? 'ecommerce' : 'social', c = r.categorias[k], lim = c.lim;
+  if (r.trava || !lim || !(lim.max > lim.min)) return '';
+  const u = mk ? c.precoAnuncio : r.categoria === 'minima' ? r.categorias.minima.unit : c.unit, un = mk ? 'por anúncio' : 'por peça';
+  return `<div class="ajuste"><label for="c-ajuste" class="small">Ajustar preço ${un}: <b id="aj-val">${fmtR(u)}</b> <span class="muted" id="aj-luc">lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})</span>
+      ${c.ajustado ? `<button type="button" class="btn link" data-action="aj-reset">voltar ao sugerido (${fmtR(lim.base)})</button>` : ''}</label>
+    <input type="range" id="c-ajuste" data-cat="${k}" min="${lim.min.toFixed(2)}" max="${lim.max.toFixed(2)}" step="0.10" value="${u.toFixed(2)}" aria-describedby="aj-esc">
+    <div class="aj-esc small" id="aj-esc"><span>mínimo ${fmtR(lim.min)}</span><span>sugerido ${fmtR(lim.base)}</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
+}
 function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas = '') {
   const fb = r.final, q = r.qtd || 1, mk = r.categoria === 'ecommerce', ch = mk ? ec.canal : null;
   const ex = mk ? extraCanal(ch) : 0, adsV = fb.preco * ex, taxas = fb.preco - fb.lucro - r.custoTotal;
@@ -808,6 +821,7 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
     <div class="resumo-top"><span class="small resumo-rot">Preço de vitrine · ${mk && ch ? esc(ch.nome) : NOME_CAT[r.categoria]}</span><span class="badge">${mk ? esc(E.descreverFaixa(fb.faixa)) : 'sem comissão'}</span></div>
     <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>
     ${real > 0 ? `<p class="small calc-real resumo-real">Preço calculado: <b>${fmtR(real)}</b>. ${r.trava ? 'O preço está travado no valor combinado.' : r.descontoComercial > 0 ? `Com o desconto de ${fmtR(r.descontoComercial)}.` : Math.abs(fb.preco - real) < 0.005 ? '' : `O arredondamento para a vitrine ${fb.preco > real ? 'soma' : 'tira'} <b>${fmtR(Math.abs(fb.preco - real))}</b> ${fb.preco > real ? 'ao' : 'do'} seu preço.`}</p>` : ''}
+    ${ajusteHtml(r, mk)}
     ${frente.ic === 'ml' && mls.length > 1 ? `<div class="seg" role="group" aria-label="Modalidade do anúncio">${mls.map(m => `<button type="button" class="pill${m.id === id ? ' on' : ''}" data-action="deck" data-canal="${esc(m.id)}" aria-pressed="${m.id === id}">${modalidade(m)} <b>${fmtR(m.preco)}</b></button>`).join('')}</div>` : ''}
     ${mk ? '' : `<div class="seg">${pill('social', 'Preço cheio')}${pill('minima', 'Negociação')}</div>
       <p class="small resumo-real">Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça${kitS(cat[r.categoria])}</p>`}
@@ -1057,8 +1071,10 @@ const actions = {
     const d = S.draft, r = calcular(d); el.innerHTML = tabelaComparacao(d, r.categorias.ecommerce, canais().filter(ch => E.faixasDoCanal(ch).some(f => f.comissao > 0 || f.taxaFixa > 0))); pintar(); rotular(el);
     el.querySelector(`[data-col="${col}"]`)?.focus();
   },
+  'aj-reset'() { S.draft.precoAjuste = null; S.sujo = true; renderResultado(); guardarRascunho(); },
   deck(b) {
     const d = S.draft, k = b.dataset.canal;
+    d.precoAjuste = null;
     if (k === 'direta') { if (d.categoriaVenda === 'ecommerce') d.categoriaVenda = 'social'; } else Object.assign(d, { categoriaVenda: 'ecommerce', canalVendaId: k });
     S.sujo = true; S.deckAnim = k; renderResultado(); guardarRascunho();
   },
@@ -1305,11 +1321,17 @@ view.addEventListener('click', e => { // seções recolhíveis: lembra quais o m
   const det = e.target.closest('summary')?.parentElement; if (!det?.dataset.sec) return;
   setTimeout(() => { const f = new Set(fechadas()); det.open ? f.delete(det.dataset.sec) : f.add(det.dataset.sec); try { localStorage.setItem(SEC_KEY, JSON.stringify([...f])); } catch { /* sem armazenamento */ } });
 });
+const draftAjuste = el => ({ ...S.draft, precoAjuste: { categoria: el.dataset.cat, unit: num(el.value) }, categoriaVenda: el.dataset.cat === 'ecommerce' ? 'ecommerce' : 'social' });
 view.addEventListener('change', e => {
+  if (e.target.id === 'c-ajuste') { S.draft = draftAjuste(e.target); S.sujo = true; renderResultado(); guardarRascunho(); document.getElementById('c-ajuste')?.focus(); return; }
   const f = e.target.matches('[data-backup]') && e.target.files[0]; if (!f) return;
   acao(null, () => importarBackup(f)).finally(() => { e.target.value = ''; });
 });
 view.addEventListener('input', e => {
+  if (e.target.id === 'c-ajuste') { // prévia leve enquanto arrasta (o resto atualiza ao soltar)
+    const r = calcular(draftAjuste(e.target)), set = (sel, t) => { const x = document.querySelector(sel); if (x) x.textContent = t; };
+    set('#aj-val', fmtR(num(e.target.value))); set('.resumo-preco', fmtR(r.final.preco)); set('#aj-luc', `lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})`);
+    return; }
   if (e.target.dataset.hist) { S.hist[e.target.dataset.hist] = e.target.value; const t = document.getElementById('hist-tabela'); t.innerHTML = histTabela(); rotular(t); return; }
   if (e.target.id === 'c-teste') { S.precoTeste = num(e.target.value); const d = S.draft, r = calcular(d), el = document.getElementById('comp-tab');
     if (el) { el.innerHTML = tabelaComparacao(d, r.categorias.ecommerce, canais().filter(ch => E.faixasDoCanal(ch).some(f => f.comissao > 0 || f.taxaFixa > 0))); pintar(); rotular(el); } return; }

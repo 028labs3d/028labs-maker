@@ -309,6 +309,16 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const comp = page.locator('table.comp-ml tbody tr');
   const lucroDe = async nome => { const t = await comp.filter({ hasText: nome }).locator('td').nth(6).textContent(); return parseFloat(t.replace(/[^0-9,-]/g, '').replace(',', '.')); };
   check(await comp.count() === 4 && await lucroDe('Clássico') > await lucroDe('Premium') && await page.locator('table.comp-ml tr.melhor').count() === 1, 'Verificador: os 4 marketplaces no mesmo preço, Clássico lucra mais que Premium');
+  // controle deslizante (marketplace): arrastar ao máximo dobra o preço por anúncio e mostra "voltar ao sugerido"
+  const sl = page.locator('#c-ajuste');
+  const [mn, mx, v0] = await Promise.all(['min', 'max', 'value'].map(k => sl.getAttribute(k)).map(async x => parseFloat(await x)));
+  check(mn <= v0 && Math.abs(mx - 2 * v0) < 0.02, `Ajuste de preço: faixa ${mn} → ${mx} com sugerido ${v0}`);
+  const precoAntes = await page.textContent('.resumo-preco');
+  await sl.evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, String(mx));
+  await page.waitForTimeout(150);
+  check(await page.locator('[data-action=aj-reset]').count() === 1 && (await page.textContent('.resumo-preco')) !== precoAntes, 'Ajuste de preço: no máximo o preço sobe e aparece "voltar ao sugerido"');
+  await page.click('[data-action=aj-reset]'); await page.waitForTimeout(120);
+  check(await page.locator('[data-action=aj-reset]').count() === 0 && Math.abs(parseFloat(await page.locator('#c-ajuste').getAttribute('value')) - v0) < 0.01, 'Ajuste de preço: voltar ao sugerido restaura o preço');
   const lucros = async () => Promise.all((await comp.all()).map(async tr => parseFloat((await tr.locator('td').nth(6).textContent()).replace(/[^0-9,-]/g, '').replace(',', '.'))));
   const l0 = await lucros();
   check(l0.every((v, i) => !i || l0[i - 1] >= v) && (await comp.first().getAttribute('class')) === 'melhor', 'Verificador: ordenado por lucro (maior primeiro) por padrão');

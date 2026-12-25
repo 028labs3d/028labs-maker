@@ -482,6 +482,16 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
     m.precoKit = precoKitSocial(m.faixa.de * kitSocial, pisoPecaSocial * kitSocial, m.faixa.de * kitSocial); }
   categorias.social.precoKit = precoKitSocial(socialUnitBruto * kitSocial, pisoPecaSocial * kitSocial, categorias.social.unit * kitSocial);
   if (!(qtd > 0)) categorias.minima.precoKit = 0;
+  // MAKER: controle deslizante — limites por peça (venda direta) e por anúncio (marketplace): do mínimo com margem
+  // mínima até 200% do sugerido. p.precoAjuste = { categoria: 'social'|'ecommerce', unit } troca o preço da categoria.
+  categorias.social.lim = { min: categorias.minima.faixa.de, base: categorias.social.unit, max: categorias.social.unit * 2 };
+  categorias.ecommerce.lim = { min: Math.min(precoAnuncio, Math.ceil(pisoAnuncio * 100 - 1e-6) / 100), base: precoAnuncio, max: precoAnuncio * 2 };
+  const aj = p.precoAjuste;
+  if (aj && (aj.categoria === 'social' || aj.categoria === 'ecommerce') && aj.unit > 0 && qtd > 0) {
+    const c = categorias[aj.categoria], eco = aj.categoria === 'ecommerce', u = Math.round(Math.min(c.lim.max, Math.max(c.lim.min, aj.unit)) * 100) / 100;
+    c.ajustado = Math.abs(u - c.lim.base) > 0.004; c.preco = u * (eco ? anuncios : qtd); c.b = c.pricing.breakdown(c.preco); c.unit = c.preco / qtd;
+    if (eco) c.precoAnuncio = u;
+  }
   const trava = (p.precoTravado && p.precoTravado.total > 0) ? p.precoTravado : null;
   const categoria = trava && categorias[trava.categoria] ? trava.categoria
     : (categorias[p.categoriaVenda] ? p.categoriaVenda : 'social'); // orçamento é venda direta: padrão redes sociais

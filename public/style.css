@@ -350,3 +350,8 @@ td.neg { color: var(--err); font-weight: 600; }
 .resumo .kv.sub b { color: var(--head); }
 .resumo .kv.sub span { font-weight: 600; }
 th.ord button { all: unset; cursor: pointer; text-transform: inherit; letter-spacing: inherit; } th.ord button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; } th.ord.on { color: var(--head); }
+
+.ajuste { margin: 10px 0 6px; }
+.ajuste label { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-weight: 400; }
+.ajuste input[type=range] { width: 100%; accent-color: var(--acc2, var(--blue)); margin: 4px 0 2px; padding: 0; }
+.aj-esc { display: flex; justify-content: space-between; gap: 6px; color: var(--muted); }
