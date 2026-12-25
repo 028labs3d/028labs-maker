@@ -391,6 +391,37 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const desf = deletes.slice(nD);
   check(desf.some(x => x.table === 'materials') && desf.some(x => x.table === 'printers') && !db.materials.some(m => m.nome === 'PLA Legado') && (await page.textContent('#imp-prog')).includes('detalhe: falha simulada'),
     'Backup: falha no meio desfaz filamentos e impressoras já gravados');
+  // Configuração rápida, parâmetros agrupados e painel do negócio
+  const tx = async sel => (await page.textContent(sel)).replace(/\u00a0/g, ' ');
+  const wizNext = () => page.click('form[data-form=wiz] [type=submit]');
+  await page.goto(base + '/app.html#/config'); await page.waitForTimeout(150);
+  check(await page.locator('form[data-form=params] fieldset.grupo').count() === 5, 'Config: parâmetros organizados em 5 grupos');
+  const mkAntes = await page.textContent('#mk-live');
+  await page.fill('#p-percMargem', '50'); await page.waitForTimeout(50);
+  check((await page.textContent('#mk-live')) !== mkAntes && (await page.textContent('#mk-live')).includes('×'), 'Config: markup explicado e atualizado ao vivo');
+  await page.click('.assist-cta a[href="#/assistente"]'); await page.waitForSelector('form[data-form=wiz]');
+  await page.fill('#w-conta', '190'); await page.fill('#w-kwhc', '200'); await page.waitForTimeout(50);
+  check((await tx('#wiz-prev')).includes('R$ 0,95 por kWh'), 'Assistente: energia calculada pelo valor da conta ÷ kWh');
+  await wizNext(); await page.click('label.opc:has(input[value=intermediaria])'); await page.fill('#w-hs', '30'); await page.waitForTimeout(50);
+  check((await tx('#wiz-prev')).includes('130 h'), 'Assistente: horas por semana viram horas por mês');
+  await wizNext(); await page.fill('#w-cf', '120');
+  await wizNext(); await page.click('label.opc:has(input[value=mei])'); await page.waitForTimeout(50);
+  check((await tx('#wiz-prev')).includes('DAS do MEI'), 'Assistente: explica o imposto do regime escolhido');
+  await wizNext(); await page.click('label.opc:has(input[value=negocio])'); await page.waitForTimeout(50);
+  check((await tx('#wiz-prev')).includes('×'), 'Assistente: objetivo mostra o markup resultante');
+  await page.click('[data-action=wiz-voltar]');
+  check((await tx('.wiz-passos .atual')).includes('Formalização') && await page.isChecked('input[value=mei]'), 'Assistente: voltar mantém as respostas');
+  await wizNext(); await wizNext();
+  check((await tx('form[data-form=wiz]')).includes('Sugerido') && (await tx('form[data-form=wiz]')).includes('Exemplo'), 'Assistente: revisão compara hoje × sugerido com exemplo de preço');
+  await wizNext(); await page.waitForTimeout(300);
+  const cfgW = patches.filter(p => p.table === 'user_settings').pop()?.row.config;
+  check(cfgW?.params.percMargem === 0.45 && cfgW.params.precoKWh === 0.95 && cfgW.params.horasMesPadrao === 130 && cfgW.params.custosIndiretosHora === Math.round(202 / 130 * 100) / 100
+    && cfgW.perfilShopee === 'cnpj' && cfgW.configRapida && page.url().endsWith('#/config'), 'Assistente: salva os parâmetros sugeridos e volta para Custos e margens');
+  check(await page.inputValue('#p-percMargem') === '45', 'Config: formulário mostra os valores da configuração rápida');
+  await page.goto(base + '/app.html#/visao'); await page.waitForTimeout(150);
+  const bars = page.locator('.bi .bi-bar');
+  check(await bars.count() === 6 && (await tx('.bi')).includes('faturamento') && (await tx('.bi')).includes('Ver em tabela'), 'Painel do negócio: indicadores, 6 meses de barras e tabela');
+  check(await bars.evaluateAll(b => b.every(x => x.style.height.endsWith('%'))), 'Painel do negócio: altura das barras aplicada sem estilo inline (CSP)');
   check(erros.length === 0, 'P2: sem erros de console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   db.materials = db.materials.filter(m => m.id !== 'm2');
   await ctx.close();

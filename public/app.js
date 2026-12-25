@@ -1,6 +1,7 @@
 // Painel do 028Labs Maker. Toda autorização real está no banco (RLS + funções); aqui é só interface.
 import { sb, configured, esc, msgErro, toast } from './sb.js';
 import * as E from './engine.js';
+import * as N from './negocio.js';
 const { fmtR, fmtP } = E;
 
 const S = { hist: { busca: '', status: '', ordem: 'recentes' }, user: null, profile: null, settings: {}, materials: [], printers: [], calcs: [], draft: null, editId: null, editRow: null, admin: null, route: 'visao' };
@@ -20,7 +21,8 @@ const corCanal = ch => { const t = `${ch?.id || ''} ${ch?.nome || ''}`;
   return HEX.test(ch?.cor || '') ? ch.cor : /mercado\s*livre|mercadolivre/i.test(t) ? '#ffe600' : /shopee/i.test(t) ? '#ee4d2d' : '#1c1b19'; };
 const textoSobre = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 150 ? '#2d3277' : '#ffffff'; };
 // CSP bloqueia style="" no HTML: as cores vão em data-cor e são aplicadas pelo JS (CSSOM é permitido).
-const pintar = () => document.querySelectorAll('[data-cor]').forEach(e => { if (HEX.test(e.dataset.cor)) { e.style.setProperty('--cor', e.dataset.cor); e.style.setProperty('--txt', textoSobre(e.dataset.cor)); } });
+const pintar = () => (document.querySelectorAll('[data-h]').forEach(e => { e.style.height = Math.min(100, Math.max(0, +e.dataset.h || 0)) + '%'; }),
+  document.querySelectorAll('[data-cor]').forEach(e => { if (HEX.test(e.dataset.cor)) { e.style.setProperty('--cor', e.dataset.cor); e.style.setProperty('--txt', textoSobre(e.dataset.cor)); } }));
 // Tabelas viram cartões no celular: cada célula recebe o título da sua coluna.
 const rotular = root => root.querySelectorAll('table').forEach(t => { const h = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { td.dataset.label = h[i] || ''; })); });
 const SEC_KEY = 'maker_secoes_fechadas';
@@ -74,6 +76,30 @@ const faixasDoMotor = (ch, d) => {
 };
 // parte de envio dentro da taxa fixa calculada pelo motor (para mostrar separado)
 const envioDe = (b, ch, d) => { if (unidFrete(ch) !== 'anuncio') return 0; const v = envioCanal(ch, d), t = b.faixa?.taxaFixa || 0; return v > 0 && t > 0 && b.faixa.de >= (+ch?.freteAPartir || 0) ? b.taxaFixaV * Math.min(1, v / t) : 0; };
+// Grupos do formulário de parâmetros (a ordem aqui é a ordem na tela)
+const GRUPOS_PARAMS = [
+  ['Margens de lucro', 'Quanto do preço é lucro de verdade, depois de pagar tudo.', ['percMargem', 'percMargemMinima', 'percMargemMarketplace', 'percMargemMinimaMarketplace']],
+  ['Impostos e operação', 'Percentuais tirados do preço de venda.', ['percImpostos', 'percOperacional']],
+  ['Custos do negócio', 'O que entra no custo de produção, além de filamento e energia.', ['custosIndiretosHora', 'maoObraPadrao', 'percPerdas', 'percFalha']],
+  ['Energia e impressora de referência', 'Usados quando o orçamento não escolhe uma impressora cadastrada.', ['precoKWh', 'potenciaPadraoW', 'valorImpressoraPadrao', 'vidaUtilPadrao', 'manutencaoMensalPadrao', 'horasMesPadrao']],
+  ['Descontos', 'Preço mínimo para negociação e atacado nas vendas diretas.', ['descMinima', 'descAtacado', 'atacadoQtdMin']],
+];
+// Mesma regra para o formulário e a configuração rápida; null = válido
+function validarParams(c) {
+  const maior = Math.max(0, ...canais().map(E.maiorComissaoCanal));
+  if (E.somaPercentuais(c, 0) >= 1) return 'Vendas diretas: impostos + operação + margem passam de 100%. Reduza algum percentual.';
+  if (E.somaPercentuais(E.cfgMarketplace(c), maior) >= 1) return 'Marketplace: impostos + operação + maior comissão + margem passam de 100%. Reduza algum percentual.';
+  if (c.percMargemMinima > c.percMargem) return 'Vendas diretas: a margem mínima não pode ser maior que a margem desejada.';
+  if (c.percMargemMinimaMarketplace > c.percMargemMarketplace) return 'Marketplace: a margem mínima não pode ser maior que a margem desejada.';
+  if (!(c.percMargemMinima > 0) || !(c.percMargemMinimaMarketplace > 0)) return 'A margem mínima precisa ser maior que zero, senão o piso deixa de proteger o lucro.';
+  return null;
+}
+// "R$ 10 de custo vira R$ X": traduz margem em markup para quem não é da área
+function textoMarkup(c) {
+  const mkD = N.markup(c), mkM = N.markup(c, Math.max(0, ...canais().map(E.maiorComissaoCanal)), c.percMargemMarketplace);
+  const x = v => v ? `${v.toFixed(2).replace('.', ',')}×` : 'impossível';
+  return `Com esses números, o preço fica em cerca de <b>${x(mkD)}</b> o custo de produção nas vendas diretas e <b>${x(mkM)}</b> no marketplace de maior comissão. Exemplo: uma peça que custa R$ 10 sai por uns <b>${mkD ? fmtR(10 * mkD) : '—'}</b> nas redes sociais (antes do ,90). Margem é a parte do preço que sobra como lucro. Markup é por quanto você multiplica o custo.`;
+}
 // [chave, rótulo, tipo, dica] — tipo: pct (mostrado em %), brl, num
 const PARAMS = [
   ['precoKWh', 'Energia (R$ por kWh)', 'brl', 'Total da conta de luz ÷ kWh consumidos.'],
@@ -85,8 +111,8 @@ const PARAMS = [
   ['percOperacional', 'Operação', 'pct', 'Reserva sobre a venda para o trabalho de rotina de todo pedido (fatiar, tirar da mesa, embalar, atender). Mão de obra específica de um pedido (pintura, montagem) vai no campo Mão de obra do orçamento, não aqui.'],
   ['percMargem', 'Margem desejada — vendas diretas', 'pct', 'Lucro líquido em redes sociais e WhatsApp.'],
   ['percMargemMinima', 'Margem mínima — vendas diretas', 'pct', 'Define o piso de segurança.'],
-  ['percMargemMarketplace', 'Margem desejada — marketplace', 'pct', ''],
-  ['percMargemMinimaMarketplace', 'Margem mínima — marketplace', 'pct', ''],
+  ['percMargemMarketplace', 'Margem desejada — marketplace', 'pct', 'Costuma ser menor que a das vendas diretas, porque a comissão já pesa no preço e o comprador compara anúncios.'],
+  ['percMargemMinimaMarketplace', 'Margem mínima — marketplace', 'pct', 'Piso de segurança dos anúncios.'],
   ['descMinima', 'Desconto do preço mínimo', 'pct', 'Para clientes frequentes e negociação.'],
   ['descAtacado', 'Desconto de atacado', 'pct', 'Aplicado nas vendas diretas a partir da quantidade abaixo.'],
   ['atacadoQtdMin', 'Atacado a partir de (peças)', 'num', '0 desliga o atacado.'],
@@ -304,6 +330,72 @@ function formFaixas(ch) {
     <div class="row"><button class="btn" type="submit">Salvar canal</button><button type="button" class="btn ghost" data-action="cancelar-canal">Cancelar</button></div></form>`;
 }
 
+// ---------- configuração rápida (assistente) ----------
+const WIZ_PASSOS = ['Energia', 'Impressora', 'Custos fixos', 'Formalização', 'Objetivo', 'Revisão'];
+function iniciarWiz() {
+  const c = cfg(), prox = (obj, campo, v) => Object.entries(obj).reduce((a, [k, x]) => Math.abs(x[campo] - v) < Math.abs(obj[a][campo] - v) ? k : a, Object.keys(obj)[0]);
+  const regime = c.percImpostos > 0 ? 'simples' : S.settings.perfilShopee === 'cnpj' ? 'mei' : 'informal';
+  const horasSemana = Math.round((c.horasMesPadrao || 150) / 4.33);
+  S.wiz = { passo: 0, r: { kwh: c.precoKWh, conta: '', kwhConta: '', horasSemana, regime, cpf450: S.settings.perfilShopee === 'cpf450',
+    custosFixos: Math.max(0, Math.round((c.custosIndiretosHora || 0) * horasSemana * 4.33 - N.REGIMES[regime].dasMensal)),
+    impressora: prox(N.PERFIS_IMPRESSORA, 'valorImpressoraPadrao', c.valorImpressoraPadrao), objetivo: prox(N.OBJETIVOS, 'percMargem', c.percMargem) } };
+}
+function lerWiz(form) {
+  const fd = new FormData(form), r = S.wiz.r;
+  ['conta', 'kwhConta', 'kwh', 'horasSemana', 'custosFixos'].forEach(k => { if (fd.has(k)) r[k] = num(fd.get(k)); });
+  ['impressora', 'regime', 'objetivo'].forEach(k => { if (fd.has(k)) r[k] = fd.get(k); });
+  if (form.elements.cpf450) r.cpf450 = fd.get('cpf450') === 'on';
+}
+const cfgWiz = () => ({ ...cfg(), ...N.configRapida(S.wiz.r).params });
+function previaWiz() {
+  const p = cfgWiz(), mk = N.markup(p);
+  return [`Energia: <b>${fmtR(p.precoKWh)} por kWh</b>${!(S.wiz.r.conta > 0 && S.wiz.r.kwhConta > 0) && !(S.wiz.r.kwh > 0) ? ' (sugestão: média aproximada do Brasil)' : ''}.`,
+    `${N.PERFIS_IMPRESSORA[S.wiz.r.impressora].nome}: ${fmtR(p.valorImpressoraPadrao)}, vida útil de ${p.vidaUtilPadrao} h, ${p.horasMesPadrao} h de impressão por mês.`,
+    `Custos fixos por hora de impressão: <b>${fmtR(p.custosIndiretosHora)}</b> (${fmtR(p.custosIndiretosHora * p.horasMesPadrao)} ÷ ${p.horasMesPadrao} h).${S.wiz.r.regime === 'mei' ? ' Inclui o DAS do MEI.' : ''}`,
+    N.REGIMES[S.wiz.r.regime].nota,
+    mk ? `Seu preço nas redes sociais vai ficar em torno de <b>${mk.toFixed(2).replace('.', ',')}×</b> o custo de produção: uma peça que custa ${fmtR(10)} sai por cerca de <b>${fmtR(10 * mk)}</b>.` : 'Com esses percentuais não existe preço possível.',
+    ''][S.wiz.passo];
+}
+const opcoes = (nome, obj, atual) => `<div class="opcoes">${Object.entries(obj).map(([k, o]) => `<label class="opc${atual === k ? ' sel' : ''}"><input type="radio" name="${nome}" value="${k}"${atual === k ? ' checked' : ''}><b>${esc(o.nome)}</b><span class="small muted">${esc(o.desc || o.nota || '')}</span></label>`).join('')}</div>`;
+function revisaoWiz() {
+  const c = cfg(), n = cfgWiz(), chaves = GRUPOS_PARAMS.flatMap(g => g[2]).filter(k => k in N.configRapida(S.wiz.r).params);
+  const fmt = (k, v) => { const t = PARAMS.find(x => x[0] === k)[2]; return t === 'pct' ? fmtP(v) : t === 'brl' ? fmtR(v) : String(v); };
+  const shopee = canais().find(ehShopee), ex = 20;
+  const soc = E.computePricing(ex, n, E.SEM_TAXA, 1).recomendado.preco, shp = shopee ? E.computePricing(ex, E.cfgMarketplace(n), E.faixasDoCanal(shopee), 1).recomendado.preco : 0;
+  return `<div class="table-wrap"><table><thead><tr><th>Parâmetro</th><th class="num">Hoje</th><th class="num">Sugerido</th></tr></thead><tbody>
+    ${chaves.filter(k => Math.abs((c[k] || 0) - n[k]) > 1e-9).map(k => `<tr class="mudou"><td>${esc(PARAMS.find(x => x[0] === k)[1])}</td><td class="num">${fmt(k, c[k] || 0)}</td><td class="num"><b>${fmt(k, n[k])}</b></td></tr>`).join('')}
+    </tbody></table></div>
+    ${chaves.some(k => Math.abs((c[k] || 0) - n[k]) <= 1e-9) ? `<p class="small muted">Sem mudança: ${chaves.filter(k => Math.abs((c[k] || 0) - n[k]) <= 1e-9).map(k => esc(PARAMS.find(x => x[0] === k)[1])).join(', ')}.</p>` : ''}
+    <div class="alert info mt">Exemplo: uma peça com custo de produção de <b>${fmtR(ex)}</b> sairia por cerca de <b>${fmtR(soc)}</b> nas redes sociais${shp ? ` e <b>${fmtR(shp)}</b> na Shopee` : ''} (antes do arredondamento para ,90).</div>
+    <p class="small muted">Os demais parâmetros (perdas, reserva para falhas, operação, descontos) continuam como estão. Tudo pode ser ajustado depois em Custos e margens.</p>`;
+}
+
+// ---------- painel do negócio ----------
+function painelNegocio() {
+  const p = N.painel(S.calcs, hoje()), c = cfg(), max = Math.max(...p.meses.map(m => m.faturamento), 1);
+  const mesNome = m => new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  const dicas = N.dicas(p, c);
+  return `<div class="card bi"><div class="main-head"><h3>Painel do negócio</h3><span class="small muted">Vendas = orçamentos aprovados, em produção, finalizados ou entregues</span></div>
+    <div class="stats">
+      <div class="stat"><div class="v">${fmtR(p.faturamento)}</div><div class="l">faturamento (${p.vendas} venda${p.vendas === 1 ? '' : 's'})</div></div>
+      <div class="stat"><div class="v">${fmtR(p.lucro)}</div><div class="l">lucro líquido</div></div>
+      <div class="stat"><div class="v">${p.margem == null ? '—' : fmtP(p.margem)}</div><div class="l">margem real média (meta ${fmtP(c.percMargem)})</div></div>
+      <div class="stat"><div class="v">${fmtR(p.ticket)}</div><div class="l">ticket médio</div></div>
+      <div class="stat"><div class="v">${p.conversao == null ? '—' : fmtP(p.conversao)}</div><div class="l">orçamentos que viram venda</div></div>
+      <div class="stat"><div class="v">${fmtR(p.valorAberto)}</div><div class="l">em aberto (${p.abertos} orçamento${p.abertos === 1 ? '' : 's'})</div></div>
+    </div>
+    <h4>Faturamento por mês</h4>
+    <div class="bi-bars" role="img" aria-label="Faturamento dos últimos 6 meses: ${p.meses.map(m => `${mesNome(m.mes)} ${fmtR(m.faturamento)}`).join(', ')}">
+      ${p.meses.map(m => `<div class="bi-col" title="${mesNome(m.mes)}: faturamento ${fmtR(m.faturamento)} · lucro ${fmtR(m.lucro)} · ${m.n} venda(s)"><span class="small bi-val">${m.faturamento ? fmtR(m.faturamento) : ''}</span><div class="bi-track"><div class="bi-bar" data-h="${(m.faturamento / max * 100).toFixed(1)}"></div></div><span class="small">${mesNome(m.mes)}</span></div>`).join('')}
+    </div>
+    <details class="small"><summary>Ver em tabela</summary><div class="table-wrap"><table><thead><tr><th>Mês</th><th class="num">Vendas</th><th class="num">Faturamento</th><th class="num">Lucro</th></tr></thead><tbody>
+      ${p.meses.map(m => `<tr><td>${m.mes}</td><td class="num">${m.n}</td><td class="num">${fmtR(m.faturamento)}</td><td class="num">${fmtR(m.lucro)}</td></tr>`).join('')}</tbody></table></div></details>
+    <div class="grid g2 mt"><div><h4>Por tipo de venda</h4><div class="table-wrap"><table><thead><tr><th>Tipo</th><th class="num">Vendas</th><th class="num">Faturamento</th><th class="num">Margem</th></tr></thead><tbody>
+      ${p.porCategoria.map(x => `<tr><td>${NOME_CAT[x.cat]}</td><td class="num">${x.n}</td><td class="num">${fmtR(x.faturamento)}</td><td class="num">${x.margem == null ? '—' : fmtP(x.margem)}</td></tr>`).join('')}</tbody></table></div></div>
+      <div><h4>Produtos que mais dão lucro</h4>${p.top.length ? `<ol class="small">${p.top.map(t => `<li>${esc(t.nome)}: <b>${fmtR(t.lucro)}</b> (${t.n} peça${t.n === 1 ? '' : 's'})</li>`).join('')}</ol>` : '<p class="small muted">Aparece quando houver vendas.</p>'}</div></div>
+    ${dicas.length ? `<div class="alert info mt"><b>O que os números dizem</b><ul>${dicas.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>`;
+}
+
 // ---------- views ----------
 const views = {
   visao() {
@@ -311,7 +403,7 @@ const views = {
     return `
     <div class="main-head"><h1>Olá${S.profile.display_name ? ', ' + esc(S.profile.display_name) : ''}!</h1><div>${planBadge()}</div></div>
     ${S.profile.onboarded ? '' : `<div class="card onboarding"><h3>Primeiros passos</h3><ol>
-      <li><a href="#/config">Ajuste custos e margens</a>: energia, impostos e a margem que você quer.</li>
+      <li><a href="#/assistente">Faça a configuração rápida</a>: 5 perguntas e o app sugere energia, custos e margens.</li>
       <li>Cadastre seus <a href="#/materiais">filamentos</a> e sua <a href="#/impressoras">impressora</a>.</li>
       <li>Abra a <a href="#/calc">calculadora</a>, informe peso e tempo do fatiador e salve o cálculo.</li></ol>
       <p class="small muted">Prefere começar já calculando? Crie um filamento, uma impressora e embalagens de exemplo e depois troque pelos seus valores.</p>
@@ -322,6 +414,8 @@ const views = {
       <div class="stat"><div class="v">${S.printers.length}${isPro() ? '' : ' / ' + LIM.printers}</div><div class="l">impressoras</div></div>
       <div class="stat"><div class="v">${fmtP(cfg().percMargem)}</div><div class="l">margem padrão</div></div>
     </div>
+    ${S.profile.onboarded && !S.settings.configRapida && !S.settings.params ? `<div class="card assist-cta"><div><h3>Seus custos ainda estão no padrão</h3><p class="small muted">Em 2 minutos a configuração rápida ajusta energia, custos fixos e margens ao seu negócio.</p></div><a class="btn" href="#/assistente">Configurar agora</a></div>` : ''}
+    ${S.calcs.length ? painelNegocio() : ''}
     <div class="card"><div class="main-head"><h3>Últimos cálculos</h3><a class="btn sm" href="#/calc" data-action="novo">Novo orçamento</a></div>
       ${ult.length ? tabelaCalcs(ult, false) : '<p class="muted">Nenhum cálculo salvo ainda.</p>'}</div>`;
   },
@@ -418,6 +512,32 @@ const views = {
   materiais: () => crudView('materials') + compras(),
   impressoras: () => crudView('printers'),
 
+  assistente() {
+    if (!S.wiz) iniciarWiz();
+    const w = S.wiz, r = w.r, ult = w.passo === WIZ_PASSOS.length - 1;
+    const corpo = [
+      `<h3>Quanto custa sua energia?</h3><p class="muted">Pegue a última conta de luz: divida o valor total pelos kWh consumidos. Ou deixe em branco para usar a média.</p>
+       <div class="grid g3"><div><label for="w-conta">Valor da conta (R$)</label><input id="w-conta" name="conta" type="number" min="0" step="0.01" value="${r.conta || ''}"></div>
+       <div><label for="w-kwhc">kWh consumidos no mês</label><input id="w-kwhc" name="kwhConta" type="number" min="0" step="1" value="${r.kwhConta || ''}"></div>
+       <div><label for="w-kwh">Ou o valor direto (R$ por kWh)</label><input id="w-kwh" name="kwh" type="number" min="0" step="0.01" value="${r.kwh || ''}"></div></div>`,
+      `<h3>Qual é a sua impressora?</h3><p class="muted">Usamos para estimar desgaste e manutenção. Se tiver mais de uma, escolha a que mais trabalha (cadastre todas depois em Impressoras).</p>
+       ${opcoes('impressora', N.PERFIS_IMPRESSORA, r.impressora)}
+       <div class="grid g3 mt"><div><label for="w-hs">Horas de impressão por semana <span class="hint">Some o tempo de todas as impressões de uma semana normal. Só quem imprime direto passa de 60 h.</span></label><input id="w-hs" name="horasSemana" type="number" min="1" max="168" step="1" value="${r.horasSemana}"></div></div>`,
+      `<h3>Quais são seus custos fixos por mês?</h3><p class="muted">Tudo que você paga mesmo sem imprimir nada: internet, software e assinaturas (fatiador, modelos), contador, parte do aluguel, anúncios pagos. O imposto do MEI entra sozinho na próxima etapa.</p>
+       <div class="grid g3"><div><label for="w-cf">Total por mês (R$)</label><input id="w-cf" name="custosFixos" type="number" min="0" step="1" value="${r.custosFixos}"></div></div>`,
+      `<h3>Como você vende hoje?</h3><p class="muted">Isso define o imposto sobre a venda e o seu perfil na Shopee.</p>
+       ${opcoes('regime', N.REGIMES, r.regime)}
+       <div class="field mt"><label><input type="checkbox" name="cpf450"${r.cpf450 ? ' checked' : ''}> Vendo pela Shopee como pessoa física e passei de 450 pedidos em 90 dias</label></div>`,
+      `<h3>O que você quer com as vendas?</h3><p class="muted">Isso define as margens sugeridas: a parte do preço que sobra como lucro depois de pagar tudo.</p>
+       ${opcoes('objetivo', N.OBJETIVOS, r.objetivo)}`,
+      `<h3>Confira antes de salvar</h3>${revisaoWiz()}`][w.passo];
+    return `<div class="main-head"><h1>Configuração rápida</h1><a class="btn ghost sm" href="#/config">Sair sem salvar</a></div>
+      <ol class="wiz-passos" aria-label="Etapas">${WIZ_PASSOS.map((t, i) => `<li class="${i < w.passo ? 'feito' : i === w.passo ? 'atual' : ''}"${i === w.passo ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>
+      <form data-form="wiz" class="card wiz" novalidate>${corpo}
+        ${ult ? '' : `<p class="small wiz-prev" id="wiz-prev" aria-live="polite">${previaWiz()}</p>`}
+        <div class="row">${w.passo ? '<button type="button" class="btn ghost" data-action="wiz-voltar">Voltar</button>' : ''}<button class="btn" type="submit">${ult ? 'Salvar configuração' : 'Próximo'}</button></div></form>`;
+  },
+
   config() {
     const c = cfg(), pro = isPro(), somaCfg = E.somaPercentuais(E.cfgMarketplace(c), Math.max(0, ...canais().map(E.maiorComissaoCanal)));
     return `<div class="main-head"><h1>Custos e margens</h1></div>
@@ -429,9 +549,12 @@ const views = {
     ${S.printers.length ? `<form data-form="impPadrao" class="card row" novalidate>
       <div><label for="n-imp">Impressora padrão dos novos orçamentos</label><select id="n-imp" name="impressoraPadraoId">${S.printers.map(i => `<option value="${esc(i.id)}"${i.id === S.settings.impressoraPadraoId ? ' selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></div>
       <button class="btn" type="submit">Salvar</button></form>` : ''}
+    <div class="card assist-cta"><div><h3>Configuração rápida</h3><p class="small muted">Responda 5 perguntas simples (energia, impressora, custos fixos, formalização e objetivo) e receba valores sugeridos para tudo abaixo.</p></div><a class="btn" href="#/assistente">${S.settings.configRapida ? 'Refazer configuração rápida' : 'Começar configuração rápida'}</a></div>
     <form data-form="params" class="card" novalidate><h3>Parâmetros de custo e preço</h3>
-      <div class="grid g3">${PARAMS.map(([k, l, t, h]) => `<div><label for="p-${k}">${esc(l)}${h ? `<span class="hint">${esc(h)}</span>` : ''}</label>
+      ${GRUPOS_PARAMS.map(([titulo, sub, chaves], gi) => `<fieldset class="grupo"><legend>${titulo}</legend><p class="small muted">${sub}</p>
+        <div class="grid g3">${chaves.map(k => PARAMS.find(x => x[0] === k)).map(([k, l, t, h]) => `<div><label for="p-${k}">${esc(l)}${h ? `<span class="hint">${esc(h)}</span>` : ''}</label>
         <input id="p-${k}" name="${k}" type="number" min="0" step="${t === 'pct' ? '0.1' : t === 'brl' ? '0.01' : '1'}" value="${t === 'pct' ? r2((c[k] || 0) * 100) : (c[k] || 0)}" inputmode="decimal"></div>`).join('')}</div>
+        ${gi === 0 ? `<p class="small mk-live" id="mk-live">${textoMarkup(c)}</p>` : ''}</fieldset>`).join('')}
       <p class="small muted">Campos com % são percentuais (ex.: 40 = 40%).</p>
       ${somaCfg >= 1 ? alerta(`Impostos + operação + maior comissão dos canais + margem somam ${fmtP(somaCfg)}: com 100% ou mais não existe preço que feche a conta. Reduza algum percentual.`) : `<p class="small">Soma atual (impostos + operação + maior comissão + margem): <b>${fmtP(somaCfg)}</b> do preço. O resto cobre o custo de produção.</p>`}
       <details><summary>Como esses números viram preço</summary><ul class="small">
@@ -688,6 +811,7 @@ function crudView(t) {
 function render() {
   S.route = (location.hash.slice(2) || 'visao').split('?')[0];
   if (!views[S.route]) S.route = 'visao';
+  if (S.route !== 'assistente') S.wiz = null; // sair do assistente descarta as respostas
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + S.route));
   S.detPreco = document.getElementById('det-preco')?.open ?? S.detPreco;
   view.innerHTML = views[S.route]();
@@ -809,6 +933,7 @@ const actions = {
     const t = b.dataset.t; ok(await sb.from(t).delete().eq('id', b.dataset.id));
     S[t] = lista(t).filter(x => x.id !== b.dataset.id); render();
   },
+  'wiz-voltar'() { lerWiz(document.querySelector('form[data-form=wiz]')); S.wiz.passo = Math.max(0, S.wiz.passo - 1); render(); },
   async 'params-reset'() { if (!confirm('Restaurar os parâmetros padrão?')) return; delete S.settings.params; await salvarSettings(); toast('Parâmetros restaurados.'); render(); },
   async 'rm-canal'(b) { S.settings.canais = canais().filter(c => c.id !== b.dataset.id); await salvarSettings(); render(); },
   async 'canais-reset'() { delete S.settings.canais; await salvarSettings(); render(); },
@@ -926,14 +1051,17 @@ const forms = {
     PARAMS.forEach(([k, , t]) => { const v = num(fd.get(k)); params[k] = t === 'pct' ? Math.min(v, 95) / 100 : v; });
     params.impedirPrecoAbaixoMinimo = !!fd.get('impedirPrecoAbaixoMinimo');
     const c = { ...E.DEFAULT_CONFIG, ...params };
-    const maior = Math.max(0, ...canais().map(E.maiorComissaoCanal));
-    if (E.somaPercentuais(c, 0) >= 1) return toast('Vendas diretas: impostos + operação + margem passam de 100%. Reduza algum percentual.');
-    if (E.somaPercentuais(E.cfgMarketplace(c), maior) >= 1) return toast('Marketplace: impostos + operação + maior comissão + margem passam de 100%. Reduza algum percentual.');
-    if (c.percMargemMinima > c.percMargem) return toast('Vendas diretas: a margem mínima não pode ser maior que a margem desejada.');
-    if (c.percMargemMinimaMarketplace > c.percMargemMarketplace) return toast('Marketplace: a margem mínima não pode ser maior que a margem desejada.');
-    if (!(c.percMargemMinima > 0) || !(c.percMargemMinimaMarketplace > 0)) return toast('A margem mínima precisa ser maior que zero, senão o piso deixa de proteger o lucro.');
+    const erro = validarParams(c); if (erro) return toast(erro);
     S.settings.perfilShopee = ['cnpj', 'cpf', 'cpf450'].includes(fd.get('perfilShopee')) ? fd.get('perfilShopee') : 'cnpj';
     S.settings.params = params; await salvarSettings(); toast('Parâmetros salvos.');
+  },
+  async wiz(fd, f) {
+    lerWiz(f);
+    if (S.wiz.passo < WIZ_PASSOS.length - 1) { S.wiz.passo++; render(); return; }
+    const { params, perfilShopee } = N.configRapida(S.wiz.r), novo = { ...(S.settings.params || {}), ...params };
+    const erro = validarParams({ ...E.DEFAULT_CONFIG, ...novo }); if (erro) return toast(erro);
+    S.settings.params = novo; S.settings.perfilShopee = perfilShopee; S.settings.configRapida = hoje();
+    await salvarSettings(); S.wiz = null; toast('Configuração salva. Ajuste o que quiser em Custos e margens.'); location.hash = '#/config';
   },
   async faixas(fd) {
     const nome = String(fd.get('nome') || '').trim().slice(0, 40), cor = String(fd.get('cor') || '');
@@ -1029,6 +1157,9 @@ view.addEventListener('change', e => {
 });
 view.addEventListener('input', e => {
   if (e.target.dataset.hist) { S.hist[e.target.dataset.hist] = e.target.value; const t = document.getElementById('hist-tabela'); t.innerHTML = histTabela(); rotular(t); return; }
+  const fp = e.target.closest('form[data-form=params]');
+  if (fp) { const fd = new FormData(fp), c = { ...cfg() }; PARAMS.forEach(([k, , t]) => { if (fd.has(k)) c[k] = t === 'pct' ? num(fd.get(k)) / 100 : num(fd.get(k)); }); document.getElementById('mk-live').innerHTML = textoMarkup(c); return; }
+  if (e.target.closest('form[data-form=wiz]')) { lerWiz(e.target.closest('form')); const pv = document.getElementById('wiz-prev'); if (pv) pv.innerHTML = previaWiz(); return; }
   const f = e.target.closest('#calc-form'); if (!f) return;
   S.sujo = true;
   if (e.target.matches('[data-rerender]')) { lerFormCalc(f); render(); return; }

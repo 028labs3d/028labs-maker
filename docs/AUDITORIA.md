@@ -60,7 +60,7 @@ Desvios do motor original ficam marcados com `MAKER` em `public/engine.js`. Roda
 | Custos indiretos (`custosIndiretosHora`) | internet, software, aluguel | R$ por hora de impressão |
 | Máquina | energia, depreciação, manutenção da impressora | por hora de impressão |
 
-`maoObraPadrao` existe em `DEFAULT_CONFIG`, mas não é usado. Ficou lá para manter a compatibilidade.
+`maoObraPadrao` (Custos e margens) só preenche o campo Mão de obra dos novos orçamentos; o valor usado no cálculo é sempre o do orçamento.
 
 ## Canais (padrões para quem ainda não salvou os próprios canais)
 
@@ -96,3 +96,31 @@ Os dois últimos entram como custo fixo do marketplace.
 - `npm test`: 11 testes. Os autotestes originais passam. Os novos cobrem: kits 3 e 5 × quantidades 1, 4, 5, 6, 9, 10, 11; tarifa % do preço; margem depois do arredondamento (com os casos reais 28,23/31,03); frete fixo; piso inválido; custos zerados e extremos; transições de faixa da Shopee. Testes de mutação confirmam que eles pegam: anúncio fracionado, falta de conferência da margem, tarifa % ignorada.
 - `tests/e2e/smoke.mjs` (tema claro e escuro): kit incompleto bloqueia, margem mínima > desejada bloqueada, perfil CPF salvo e aplicado, envio por pedido separado.
 - `npm run test:db`: passa. Nenhuma migração foi necessária (as configurações ficam em `user_settings.config`, jsonb).
+
+# Apoio ao negócio (dez/2026)
+
+`public/negocio.js` é puro e testado em `tests/negocio.test.mjs`.
+
+- **Configuração rápida** (`#/assistente`): 5 perguntas (energia, impressora, custos fixos, formalização, objetivo) e uma revisão que só mostra o que muda.
+  - Energia = conta ÷ kWh. Sem resposta, usa a sugestão de R$ 0,95, média aproximada.
+  - Horas/mês = horas por semana × 4,33.
+  - Custos indiretos/h = (custos fixos + DAS do MEI, cerca de R$ 82) ÷ horas/mês.
+  - Impostos: 0% para pessoa física e MEI. No Simples, 6% é uma estimativa conservadora, a ser confirmada com o contador.
+  - Margens por objetivo:
+
+    | Objetivo | Diretas (desejada/mínima) | Marketplace (desejada/mínima) |
+    |---|---|---|
+    | Hobby | 30/20 | 20/15 |
+    | Renda extra | 40/30 | 25/20 |
+    | Negócio | 45/35 | 30/22 |
+
+  - Perfis de impressora (valor, W, vida útil e manutenção): Entrada 2.000/100/5.000/30, Intermediária 4.500/150/8.000/50, Profissional 9.000/250/10.000/90.
+  - Antes de salvar, passa pelas mesmas validações do formulário. São todos valores de partida, editáveis.
+- **Markup ao vivo** nas margens: `1 ÷ (1 − impostos − operação − comissão − margem)`, sem arredondamento nem tarifa fixa.
+- **Painel do negócio** (Visão geral). Conta como venda o orçamento Aprovado, Em produção, Finalizado ou Entregue. Mostra:
+  - Faturamento, lucro, margem real e ticket médio.
+  - Conversão: vendas ÷ (vendas + cancelados).
+  - Valor em aberto e faturamento dos últimos 6 meses.
+  - Vendas por tipo e os 5 produtos com mais lucro.
+  - Dicas: margem abaixo da mínima, marketplace com margem bem menor que as vendas diretas, orçamentos parados há mais de 7 dias, conversão abaixo de 30%, produto campeão.
+  - Limites: só considera os orçamentos carregados (até 1.000) e a data é a do orçamento, não a da entrega.
