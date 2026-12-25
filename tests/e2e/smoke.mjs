@@ -251,7 +251,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');
   await page.fill('#c-mo', '12');
   const res12 = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
-  check(res12.includes('Lucro líquido') && res12.includes('Total de taxas e despesas') && res12.includes('Para decidir') && res12.includes('Prejuízo só abaixo de') && /Preço (saudável|apertado|arriscado)/.test(res12) && /Preço calculado: R\$ [\d,.]+/.test(res12), 'Resumo do preço sempre visível: vitrine, calculado, taxas e leituras para decidir');
+  check(res12.includes('Lucro no bolso') && res12.includes('Ver detalhes do cálculo') && res12.includes('Total de taxas e despesas') && res12.includes('Para decidir') && res12.includes('Prejuízo só abaixo de') && /Preço (saudável|apertado|arriscado)/.test(res12) && /Preço calculado: R\$ [\d,.]+/.test(res12), 'Resumo do preço sempre visível: vitrine, calculado, taxas e leituras para decidir');
   await page.click('#det-preco .pill:has(input[value=minima])'); await page.waitForTimeout(100);
   check(await page.isChecked('input[name=categoriaVenda][value=minima]') && (await page.textContent('.simulando')).includes('negociação'), 'Venda direta: seletor troca para o preço de negociação no mesmo cartão');
   await page.click('#det-preco .pill:has(input[value=social])'); await page.waitForTimeout(100);

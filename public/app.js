@@ -794,11 +794,11 @@ function tabelaComparacao(d, ec, lista) {
 function composicao(custo, taxas, fb) {
   const p = fb.preco > 0 ? fb.preco : 1, w = v => (Math.max(0, v) / p * 100).toFixed(1);
   return `<div class="compo" aria-label="Composição do preço">
-    <div class="resumo-tiles t3"><div><span class="small"><i class="dot c-prod"></i>Produção</span><b>${fmtR(custo)}</b></div>
-      <div><span class="small"><i class="dot c-tax"></i>Taxas</span><b>${fmtR(taxas)}</b></div>
-      <div><span class="small"><i class="dot c-luc"></i>Lucro líquido</span><b class="${fb.lucro < 0 ? 'neg' : 'pos'}">${fb.lucro < 0 ? '⚠ ' : ''}${fmtR(fb.lucro)}</b> <span class="small">(${fmtP(fb.margemReal)})</span></div></div>
+    <div class="resumo-tiles t3"><div><span class="small"><i class="dot c-prod"></i>Custo de produção</span><b>${fmtR(custo)}</b></div>
+      <div><span class="small"><i class="dot c-tax"></i>Taxas e despesas</span><b>${fmtR(taxas)}</b></div>
+      <div><span class="small"><i class="dot c-luc"></i>Lucro no bolso</span><b class="${fb.lucro < 0 ? 'neg' : 'luc'}">${fb.lucro < 0 ? '⚠ ' : ''}${fmtR(fb.lucro)}</b> <span class="small">(${fmtP(fb.margemReal)})</span></div></div>
     ${fb.lucro >= 0 ? `<div class="compo-bar" aria-hidden="true"><span class="c-prod" data-w="${w(custo)}"></span><span class="c-tax" data-w="${w(taxas)}"></span><span class="c-luc" data-w="${w(fb.lucro)}"></span></div>` : ''}
-    <p class="small muted compo-eq">${fmtR(custo)} + ${fmtR(taxas)} ${fb.lucro < 0 ? '−' : '+'} ${fmtR(Math.abs(fb.lucro))} = <b>${fmtR(fb.preco)}</b> (preço final)</p></div>`;
+  </div>`;
 }
 // Controle deslizante do preço: do mínimo (margem mínima) até 200% do sugerido, por peça ou por anúncio.
 function ajusteHtml(r, mk) {
@@ -810,11 +810,12 @@ function ajusteHtml(r, mk) {
   const u = mk ? c.precoAnuncio / (lim.kit || 1) : r.categoria === 'minima' ? r.categorias.minima.unit : c.unit;
   const i = vals.reduce((m, v, j) => Math.abs(v - u) < Math.abs(vals[m] - u) ? j : m, 0), kit = mk ? lim.kit || 1 : c.kitSocial || 1;
   const pos = v => { const j = vals.findIndex(x => x >= v - 0.005); return ((j < 0 ? vals.length - 1 : j) / Math.max(1, vals.length - 1) * 100).toFixed(1); };
+  const lado = v => +pos(v) < 15 ? ' esq' : +pos(v) > 85 ? ' dir' : ''; // rótulo não sai do cartão nas pontas
   return `<div class="ajuste"><label for="c-ajuste" class="small">Preço atual por peça: <b id="aj-val">${fmtR(vals[i])}${kit > 1 ? ` · kit de ${kit}: ${fmtR(vals[i] * kit)}` : ''}</b> <span class="muted" id="aj-luc">lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})</span>
       ${c.ajustado ? `<button type="button" class="btn link" data-action="aj-reset">Voltar ao sugerido (${fmtR(lim.base)})</button>` : ''}</label>
-    <div class="aj-trilho"><span class="aj-marca sug" data-left="${pos(lim.base)}"><span>Sugerido ${fmtR(lim.base)}</span></span>
+    <div class="aj-trilho"><span class="aj-marca sug${lado(lim.base)}" data-left="${pos(lim.base)}"><span>Sugerido ${fmtR(lim.base)}</span></span>
     <input type="range" id="c-ajuste" data-cat="${k}" data-kit="${kit}" data-vals="${vals.join(' ')}" min="0" max="${vals.length - 1}" step="1" value="${i}" aria-valuetext="${fmtR(vals[i])}" aria-describedby="aj-esc">
-    <span class="aj-marca min" data-left="${pos(lim.piso)}"><span>Mínimo ${fmtR(lim.piso)}</span></span></div>
+    <span class="aj-marca min${lado(lim.piso)}" data-left="${pos(lim.piso)}"><span>Mínimo ${fmtR(lim.piso)}</span></span></div>
     <div class="aj-esc small" id="aj-esc"><span>${fmtR(lim.min)} (−10%)</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
 }
 function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas = '') {
@@ -840,20 +841,21 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
   const anim = S.deckAnim === id || (mlSel && S.deckAnim === mlSel.id && mls.some(m => m.id === id)) ? ' entra' : ''; S.deckAnim = null;
   const frente = todos.find(x => x.id === id) || todos[0], selQ = frente.ic === 'ml' ? mlSel.id : frente.id;
   return `<div id="det-preco" class="mt">
-    <div class="canais-sel" role="group" aria-label="Canal de venda">${quadros.map(x => `<button type="button" class="canal-tile${x.id === selQ ? ' sel' : ''}" data-action="deck" data-canal="${esc(x.id)}" data-acc="${x.ac.join(' ')}" aria-pressed="${x.id === selQ}">
+    <div class="canais-sel" role="group" aria-label="Canal de venda">${quadros.map(x => `<button type="button" class="canal-tile t-${x.ic}${x.id === selQ ? ' sel' : ''}" data-action="deck" data-canal="${esc(x.id)}" data-acc="${x.ac.join(' ')}" aria-pressed="${x.id === selQ}">
       <span class="ic${x.ic === 'ml' ? ' propria' : ''}">${ICONES[x.ic]}</span><span class="tx"><b>${esc(x.nome)}</b><span class="small">${x.sub}</span></span></button>`).join('')}</div>
-    <div class="resumo resumo-card${anim}" data-canal="${esc(frente.id)}"${mk ? ` data-anuncio="${ec.precoAnuncio}"` : ''}>
+    <div class="resumo resumo-card t-${frente.ic}${anim}" data-canal="${esc(frente.id)}"${mk ? ` data-anuncio="${ec.precoAnuncio}"` : ''}>
     <input type="hidden" name="canalVendaId" value="${esc(mk && ch ? ch.id : d.canalVendaId)}">${mk ? '<input type="hidden" name="categoriaVenda" value="ecommerce">' : ''}
     <div class="resumo-top"><span class="simulando">Simulando: <b>${mk && ch ? esc(ch.nome) : `Venda direta · ${r.categoria === 'minima' ? 'negociação' : 'preço cheio'}`}</b></span><span class="badge">${mk ? esc(E.descreverFaixa(fb.faixa)) : 'sem comissão'}</span></div>
     <span class="small resumo-rot">Preço de vitrine</span>
     <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>
-    ${real > 0 ? `<p class="small calc-real resumo-real">Preço calculado: <b>${fmtR(real)}</b>. ${r.trava ? 'O preço está travado no valor combinado.' : r.descontoComercial > 0 ? `Com o desconto de ${fmtR(r.descontoComercial)}.` : Math.abs(fb.preco - real) < 0.005 ? '' : `O arredondamento para a vitrine ${fb.preco > real ? 'soma' : 'tira'} <b>${fmtR(Math.abs(fb.preco - real))}</b> ${fb.preco > real ? 'ao' : 'do'} seu preço.`}</p>` : ''}
     ${ajusteHtml(r, mk)}
     ${frente.ic === 'ml' && mls.length > 1 ? `<div class="seg" role="group" aria-label="Modalidade do anúncio">${mls.map(m => `<button type="button" class="pill${m.id === id ? ' on' : ''}" data-action="deck" data-canal="${esc(m.id)}" aria-pressed="${m.id === id}">${modalidade(m)} <b>${fmtR(m.preco)}</b></button>`).join('')}</div>` : ''}
     ${mk ? '' : `<div class="seg">${pill('social', 'Preço cheio')}${pill('minima', 'Negociação')}</div>
       <p class="small resumo-real">Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça${kitS(cat[r.categoria])}</p>`}
     ${composicao(r.custoTotal, taxas, fb)}
-    <details class="det-custos"${S.detAberto ? ' open' : ''}><summary><span>Ver custos e taxas</span></summary>
+    <details class="det-custos"${S.detAberto ? ' open' : ''}><summary><span>Ver detalhes do cálculo</span></summary>
+    ${real > 0 ? `<p class="small calc-real resumo-real">Preço calculado: <b>${fmtR(real)}</b>. ${r.trava ? 'O preço está travado no valor combinado.' : r.descontoComercial > 0 ? `Com o desconto de ${fmtR(r.descontoComercial)}.` : Math.abs(fb.preco - real) < 0.005 ? '' : `O arredondamento para a vitrine ${fb.preco > real ? 'soma' : 'tira'} <b>${fmtR(Math.abs(fb.preco - real))}</b> ${fb.preco > real ? 'ao' : 'do'} seu preço.`}</p>` : ''}
+    <p class="small compo-eq">${fmtR(r.custoTotal)} de produção + ${fmtR(taxas)} de taxas ${fb.lucro < 0 ? '−' : '+'} ${fmtR(Math.abs(fb.lucro))} de lucro = <b>${fmtR(fb.preco)}</b></p>
     <h4 class="det-h">Custo de produção</h4>${custoLinhas}
     <h4 class="det-h">Taxas e despesas</h4>
     ${linha(`Comissão ${mk && ch ? esc(ch.nome) : ''}`, fb.comissaoPctV - adsV, mk ? fb.faixa.comissao - ex : null)}
