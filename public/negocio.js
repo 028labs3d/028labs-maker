@@ -94,3 +94,17 @@ export function dicas(p, cfg) {
   if (p.top[0]?.lucro > 0) out.push(`Seu produto mais lucrativo é "${p.top[0].nome}" (${brl(p.top[0].lucro)} de lucro). Divulgue mais ou crie variações dele.`);
   return out;
 }
+
+// Degrau de faixa: quando ficar R$0,01 abaixo do início de uma faixa dá MAIS lucro que o preço atual
+// (ex.: Shopee R$79,99 × R$84,90). breakdown = pricing.breakdown do canal; faixas = as do motor; preço por anúncio.
+export function degrau(breakdown, faixas, precoAnuncio, anuncios = 1) {
+  const atual = breakdown(precoAnuncio * anuncios).lucro;
+  let melhor = null;
+  for (const f of faixas) {
+    const p = Math.round((f.de - 0.01) * 100) / 100;
+    if (!(f.de > 0) || p <= 0 || p >= precoAnuncio) continue;
+    const l = breakdown(p * anuncios).lucro;
+    if (l > atual + 0.005 && (!melhor || l > melhor.lucro)) melhor = { preco: p, lucro: l, ganho: l - atual };
+  }
+  return melhor;
+}

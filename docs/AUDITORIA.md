@@ -124,3 +124,13 @@ Os dois últimos entram como custo fixo do marketplace.
   - Vendas por tipo e os 5 produtos com mais lucro.
   - Dicas: margem abaixo da mínima, marketplace com margem bem menor que as vendas diretas, orçamentos parados há mais de 7 dias, conversão abaixo de 30%, produto campeão.
   - Limites: só considera os orçamentos carregados (até 1.000) e a data é a do orçamento, não a da entrega.
+
+# Verificador, TikTok Shop e resumo do preço (dez/2026)
+
+- **TikTok Shop** (canal padrão, referência a conferir na central do vendedor). Abaixo de R$50: 10% + R$4. A partir de R$50: 6% + R$6. As faixas já somam 6% do Programa de Frete (SFP); o teto de R$50 do SFP vira a faixa de R$833,34 (6% + R$56). Quem já tinha canais salvos ganha o TikTok uma vez (`tiktokAdicionado`).
+- **Ads e afiliado por canal** (`percExtra`): somado à comissão de todas as faixas no motor; no resumo aparece separado.
+- **Verificador**: todos os marketplaces com o mesmo produto, quantidade e preço por anúncio (sugerido ou testado). Mostra faixa aplicada, comissão, tarifa, envio, total de taxas, lucro e margem. O preço testado é só simulação e não vai para o orçamento.
+- **Degrau** (`degrau()` em `negocio.js`): para cada faixa abaixo do preço testado, compara o lucro a R$0,01 abaixo do início dela; avisa quando é maior (ex.: Shopee R$79,99 × R$84,90).
+- **Venda direta num cartão**: preço cheio ou de negociação por um seletor. As categorias salvas continuam `social` e `minima`.
+- **Resumo do preço**: preço de vitrine em destaque, preço calculado (antes do ,90) abaixo, custo × lucro, cada taxa, total de taxas, valor líquido.
+- **Para decidir**: margem × meta, lucro por hora de máquina, equilíbrio (lucro zero, busca binária sobre o mesmo cálculo), piso, quanto cada R$1 de desconto tira do lucro (1 − impostos − operação − comissão − tarifa %).

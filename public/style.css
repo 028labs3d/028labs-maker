@@ -287,3 +287,32 @@ tr.mudou td:last-child { color: var(--blue); }
 .bi .stats { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 640px) { .bi .stats { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) { .bi-val { visibility: hidden; } }
+.badge.warn { background: var(--warn-soft); color: var(--warn); }
+td.neg { color: var(--err); font-weight: 600; }
+
+/* preços: venda direta num cartão + resumo didático */
+.prices-2 { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+.seg { display: flex; gap: 4px; padding: 3px; margin: 6px 0; border-radius: 12px; background: rgba(0,0,0,.18); }
+.seg .pill { flex: 1; text-align: center; cursor: pointer; padding: 5px 8px; border-radius: 9px; font-size: .8rem; font-weight: 400; line-height: 1.3; }
+.seg .pill { position: relative; }
+.seg .pill input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg .pill.on, .seg .pill:has(input:checked) { background: var(--card); color: var(--head); }
+.seg .pill.on b, .seg .pill:has(input:checked) b { color: var(--head); }
+.seg .pill:has(input:focus-visible) { outline: 2px solid var(--txt); outline-offset: 1px; }
+.resumo { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; background: var(--card); box-shadow: var(--shadow); }
+.resumo-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.resumo-rot { text-transform: uppercase; letter-spacing: .05em; font-weight: 600; color: var(--muted); }
+.resumo-preco { font-size: 2.4rem; font-weight: 700; color: var(--head); line-height: 1.15; margin: 6px 0 12px; }
+.resumo-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.resumo-tiles > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); }
+.resumo-tiles b { display: block; font-size: 1.15rem; color: var(--head); }
+.resumo-tiles b.pos, .decidir .pos { color: var(--ok); }
+.resumo-tiles b.neg, .decidir .neg { color: var(--err); }
+.resumo .kv.total { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
+.resumo .kv.total b { color: var(--err); }
+.resumo h4 { margin: 14px 0 6px; }
+.decidir { margin: 0; padding-left: 1.1em; }
+.decidir li { margin: 3px 0; }
+.calc-real { opacity: .85; margin-top: -2px; }
+.resumo-real { margin: -6px 0 12px; color: var(--muted); }
+.seg .pill { color: var(--txt); }

@@ -49,3 +49,15 @@ test('painel: só aprovados contam como venda; meses, conversão, parados e dica
   assert.ok(d.some(x => x.includes('sem resposta')) && d.some(x => x.includes('marketplace')), d.join(' | '));
   assert.ok(N.dicas(N.painel([], '2026-12-25'), E.DEFAULT_CONFIG)[0].includes('Aprovado'));
 });
+
+test('degrau: R$79,99 na Shopee lucra mais que R$84,90; nada a sugerir longe do degrau', () => {
+  const f = E.faixasDoCanal({ faixas: E.FAIXAS_SHOPEE_2026 });
+  const pr = E.computePricing(30, E.cfgMarketplace(E.DEFAULT_CONFIG), f, 1);
+  const d = N.degrau(pr.breakdown, f, 84.9);
+  assert.equal(d.preco, 79.99);
+  assert.ok(d.ganho > 0 && Math.abs(d.lucro - pr.breakdown(79.99).lucro) < 1e-9);
+  assert.equal(N.degrau(pr.breakdown, f, 95), null);             // R$79,99 lucra menos que R$95
+  assert.equal(N.degrau(pr.breakdown, f, 50), null);             // nenhuma faixa abaixo do preço
+  const k = N.degrau(E.computePricing(60, E.cfgMarketplace(E.DEFAULT_CONFIG), f, 2).breakdown, f, 84.9, 2);
+  assert.equal(k.preco, 79.99);                                  // com 2 anúncios, o preço continua por anúncio
+});

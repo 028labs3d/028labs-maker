@@ -18,7 +18,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 // Cor do cartão do marketplace: a escolhida no canal ou a da marca (Mercado Livre amarelo, demais laranja).
 // cores oficiais: Mercado Livre amarelo (texto no azul da marca, ver textoSobre), Shopee laranja; demais canais grafite
 const corCanal = ch => { const t = `${ch?.id || ''} ${ch?.nome || ''}`;
-  return HEX.test(ch?.cor || '') ? ch.cor : /mercado\s*livre|mercadolivre/i.test(t) ? '#ffe600' : /shopee/i.test(t) ? '#ee4d2d' : '#1c1b19'; };
+  return HEX.test(ch?.cor || '') ? ch.cor : /mercado\s*livre|mercadolivre/i.test(t) ? '#ffe600' : /shopee/i.test(t) ? '#ee4d2d' : /tiktok/i.test(t) ? '#000000' : '#1c1b19'; };
 const textoSobre = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 150 ? '#2d3277' : '#ffffff'; };
 // CSP bloqueia style="" no HTML: as cores vão em data-cor e são aplicadas pelo JS (CSSOM é permitido).
 const pintar = () => (document.querySelectorAll('[data-h]').forEach(e => { e.style.height = Math.min(100, Math.max(0, +e.dataset.h || 0)) + '%'; }),
@@ -42,6 +42,20 @@ const DEFAULT_CANAIS = [
   { id: 'canal-mercadolivre', nome: 'Mercado Livre Clássico', comissao: 0.12, faixas: faixasML(0.12), freteAPartir: 79, freteVendedor: 0 },
   ML_PREMIUM,
 ];
+// TikTok Shop (referência dez/2026, a conferir na central do vendedor): abaixo de R$50 10% + R$4; a partir de R$50 6% + R$6.
+// A comissão já inclui 6% do Programa de Frete (SFP); o teto de R$50 do SFP vira a última faixa (6% de R$833,34 = R$50).
+const TIKTOK = { id: 'canal-tiktok', nome: 'TikTok Shop', comissao: 0.16, nota: 'Comissão inclui 6% do Programa de Frete (SFP), com teto de R$ 50. Sem SFP, tire 6 pontos de cada faixa e apague a última.',
+  faixas: [{ de: 0, comissao: 0.16, taxaFixa: 4 }, { de: 50, comissao: 0.12, taxaFixa: 6 }, { de: 833.34, comissao: 0.06, taxaFixa: 56 }] };
+DEFAULT_CANAIS.push(TIKTOK);
+// Canais salvos antes do TikTok Shop ganham o canal uma vez (só em memória; grava no próximo salvamento).
+function atualizarCanaisTikTok(lista) {
+  if (S.settings.tiktokAdicionado) return lista;
+  S.settings.tiktokAdicionado = true;
+  return lista.some(c => c.id === TIKTOK.id) || lista.length >= 20 ? lista : [...lista, TIKTOK];
+}
+// Ads e afiliado/criador: % extra sobre a venda, por canal, somado à comissão de todas as faixas no motor.
+const extraCanal = ch => Math.min(0.5, Math.max(0, +ch?.percExtra || 0));
+const maiorCom = ch => E.maiorComissaoCanal(ch) + extraCanal(ch);
 // Canais salvos antes da divisão Clássico/Premium: o "Mercado Livre" vira Clássico (taxas preservadas) e o
 // Premium entra logo depois. Só em memória; fica gravado no próximo salvamento das configurações.
 function atualizarCanaisML(lista) {
@@ -71,7 +85,8 @@ const ehShopee = ch => /shopee/i.test(`${ch?.id || ''} ${ch?.nome || ''}`);
 const SHOPEE_CPF_EXTRA = 3;
 const faixasDoMotor = (ch, d) => {
   const extra = ehShopee(ch) && S.settings.perfilShopee === 'cpf450' ? SHOPEE_CPF_EXTRA : 0;
-  const base = extra ? { ...ch, faixas: E.faixasDoCanal(ch).map(f => ({ ...f, taxaFixa: f.taxaFixa + extra })) } : ch;
+  const pe = extraCanal(ch);
+  const base = extra || pe ? { ...ch, faixas: E.faixasDoCanal(ch).map(f => ({ ...f, taxaFixa: f.taxaFixa + extra, comissao: f.comissao + pe })) } : ch;
   return unidFrete(ch) === 'anuncio' ? faixasComEnvio(base, d) : E.faixasDoCanal(base);
 };
 // parte de envio dentro da taxa fixa calculada pelo motor (para mostrar separado)
@@ -86,7 +101,7 @@ const GRUPOS_PARAMS = [
 ];
 // Mesma regra para o formulário e a configuração rápida; null = válido
 function validarParams(c) {
-  const maior = Math.max(0, ...canais().map(E.maiorComissaoCanal));
+  const maior = Math.max(0, ...canais().map(maiorCom));
   if (E.somaPercentuais(c, 0) >= 1) return 'Vendas diretas: impostos + operação + margem passam de 100%. Reduza algum percentual.';
   if (E.somaPercentuais(E.cfgMarketplace(c), maior) >= 1) return 'Marketplace: impostos + operação + maior comissão + margem passam de 100%. Reduza algum percentual.';
   if (c.percMargemMinima > c.percMargem) return 'Vendas diretas: a margem mínima não pode ser maior que a margem desejada.';
@@ -96,9 +111,9 @@ function validarParams(c) {
 }
 // "R$ 10 de custo vira R$ X": traduz margem em markup para quem não é da área
 function textoMarkup(c) {
-  const mkD = N.markup(c), mkM = N.markup(c, Math.max(0, ...canais().map(E.maiorComissaoCanal)), c.percMargemMarketplace);
+  const mkD = N.markup(c), mkM = N.markup(c, Math.max(0, ...canais().map(maiorCom)), c.percMargemMarketplace);
   const x = v => v ? `${v.toFixed(2).replace('.', ',')}×` : 'impossível';
-  return `Com esses números, o preço fica em cerca de <b>${x(mkD)}</b> o custo de produção nas vendas diretas e <b>${x(mkM)}</b> no marketplace de maior comissão. Exemplo: uma peça que custa R$ 10 sai por uns <b>${mkD ? fmtR(10 * mkD) : '—'}</b> nas redes sociais (antes do ,90). Margem é a parte do preço que sobra como lucro. Markup é por quanto você multiplica o custo.`;
+  return `Com esses números, o preço fica em cerca de <b>${x(mkD)}</b> o custo de produção nas vendas diretas e <b>${x(mkM)}</b> no marketplace de maior comissão. Exemplo: uma peça que custa R$ 10 fica com preço de vitrine de <b>${mkD ? fmtR(E.arredondar90(10 * mkD, 0)) : '—'}</b> nas redes sociais (calculado: ${mkD ? fmtR(10 * mkD) : '—'}). Margem é a parte do preço que sobra como lucro. Markup é por quanto você multiplica o custo.`;
 }
 // [chave, rótulo, tipo, dica] — tipo: pct (mostrado em %), brl, num
 const PARAMS = [
@@ -135,7 +150,7 @@ const cfg = () => { // só chaves conhecidas, no tipo do padrão: params vêm do
   return Object.fromEntries(Object.entries(E.DEFAULT_CONFIG).map(([k, def]) => [k, !(k in p) ? def
     : typeof def === 'number' ? (Number.isFinite(+p[k]) ? +p[k] : def) : typeof def === 'boolean' ? !!p[k] : def]));
 };
-const canais = () => Array.isArray(S.settings.canais) ? (S.settings.canais = atualizarCanaisML(S.settings.canais)) : DEFAULT_CANAIS;
+const canais = () => Array.isArray(S.settings.canais) ? (S.settings.canais = atualizarCanaisTikTok(atualizarCanaisML(S.settings.canais))) : DEFAULT_CANAIS;
 const extras = () => Array.isArray(S.settings.extras) ? S.settings.extras : [];
 const matE = m => ({ id: m.id, nome: m.nome, tipo: m.tipo, pesoRolo: +m.peso_rolo, precoRolo: +m.preco_rolo });
 const impE = i => i && ({ id: i.id, nome: i.nome, potencia: +i.potencia, valorAquisicao: +i.valor_aquisicao, vidaUtil: +i.vida_util, manutencaoMensal: +i.manutencao_mensal, horasMes: +i.horas_mes });
@@ -197,7 +212,7 @@ function errosCalc(d, r) {
   if (d.usaLote && !(d.capacidadeFornada > 0)) e.push('Informe quantas peças cabem em uma fornada.');
   const ecR = r.categorias.ecommerce;
   if (d.categoriaVenda === 'ecommerce') {
-    if (E.somaPercentuais(E.cfgMarketplace(cfg()), E.maiorComissaoCanal(ecR.canal)) >= 1 || !ecR.pricing.pisoValido) e.push('Com as taxas deste canal e as margens do marketplace não existe preço que feche a conta: ajuste em Custos e margens.');
+    if (E.somaPercentuais(E.cfgMarketplace(cfg()), maiorCom(canais().find(x => x.id === d.canalVendaId))) >= 1 || !ecR.pricing.pisoValido) e.push('Com as taxas deste canal e as margens do marketplace não existe preço que feche a conta: ajuste em Custos e margens.');
     if (ecR.kitIncompleto) e.push(`A quantidade (${d.quantidade}) não fecha kits de ${ecR.kit}: o último anúncio teria só ${ecR.kitIncompleto} peça(s). Use um múltiplo de ${ecR.kit} ou mude as peças por anúncio (a sobra pode virar outro orçamento).`);
   } else if (E.somaPercentuais(cfg(), 0) >= 1 || !r.categorias.social.pricing.pisoValido) e.push('Impostos + operação + margem somam 100% ou mais: ajuste em Custos e margens.');
   if (cfg().impedirPrecoAbaixoMinimo && !r.trava && r.final.abaixoMinimo) e.push('O preço fica abaixo do piso de segurança: reduza o desconto ou desligue essa trava em Custos e margens.');
@@ -326,6 +341,7 @@ function formFaixas(ch) {
     <p class="small muted">A primeira faixa começa em R$ 0. Linhas em branco são ignoradas; esvazie uma linha para removê-la. "Tarifa % do preço" serve para regras como "abaixo de R$ 12,50 o custo fixo é metade do preço" (50).</p>
     <div class="grid g2"><div><label for="f-fretea">Envio pago por você a partir de (R$) <span class="hint">Preço do anúncio a partir do qual você paga o envio (frete grátis). Vazio ou 0 = em qualquer preço.</span></label><input id="f-fretea" name="freteAPartir" type="number" min="0" step="0.01" value="${ch.freteAPartir || ''}"></div>
       <div><label for="f-fretev">Valor do envio por venda (R$) <span class="hint">Padrão do canal. Cada orçamento pode informar outro valor, conforme peso e medidas.</span></label><input id="f-fretev" name="freteVendedor" type="number" min="0" step="0.01" value="${ch.freteVendedor || ''}"></div>
+      <div><label for="f-extra">Ads e afiliado (% da venda) <span class="hint">Tráfego pago e comissão de afiliado/criador neste canal (ex.: TikTok). Soma à comissão em todas as faixas.</span></label><input id="f-extra" name="percExtra" type="number" min="0" max="50" step="0.5" value="${ch.percExtra ? r2(ch.percExtra * 100) : ''}"></div>
       <div><label for="f-freteu">O envio é cobrado <span class="hint">Por anúncio: soma à tarifa de cada anúncio vendido (respeita o "a partir de"). Por pedido: uma vez no pedido. Por peça: multiplica pela quantidade.</span></label><select id="f-freteu" name="freteUnidade">${Object.entries(UNID_FRETE).map(([v, l]) => `<option value="${v}"${unidFrete(ch) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
     <div class="row"><button class="btn" type="submit">Salvar canal</button><button type="button" class="btn ghost" data-action="cancelar-canal">Cancelar</button></div></form>`;
 }
@@ -366,7 +382,7 @@ function revisaoWiz() {
     ${chaves.filter(k => Math.abs((c[k] || 0) - n[k]) > 1e-9).map(k => `<tr class="mudou"><td>${esc(PARAMS.find(x => x[0] === k)[1])}</td><td class="num">${fmt(k, c[k] || 0)}</td><td class="num"><b>${fmt(k, n[k])}</b></td></tr>`).join('')}
     </tbody></table></div>
     ${chaves.some(k => Math.abs((c[k] || 0) - n[k]) <= 1e-9) ? `<p class="small muted">Sem mudança: ${chaves.filter(k => Math.abs((c[k] || 0) - n[k]) <= 1e-9).map(k => esc(PARAMS.find(x => x[0] === k)[1])).join(', ')}.</p>` : ''}
-    <div class="alert info mt">Exemplo: uma peça com custo de produção de <b>${fmtR(ex)}</b> sairia por cerca de <b>${fmtR(soc)}</b> nas redes sociais${shp ? ` e <b>${fmtR(shp)}</b> na Shopee` : ''} (antes do arredondamento para ,90).</div>
+    <div class="alert info mt">Exemplo: uma peça com custo de produção de <b>${fmtR(ex)}</b> teria preço de vitrine de <b>${fmtR(E.arredondar90(soc, 0))}</b> nas redes sociais (calculado: ${fmtR(soc)})${shp ? ` e <b>${fmtR(E.arredondar90(shp, 0))}</b> na Shopee (calculado: ${fmtR(shp)})` : ''}.</div>
     <p class="small muted">Os demais parâmetros (perdas, reserva para falhas, operação, descontos) continuam como estão. Tudo pode ser ajustado depois em Custos e margens.</p>`;
 }
 
@@ -539,7 +555,7 @@ const views = {
   },
 
   config() {
-    const c = cfg(), pro = isPro(), somaCfg = E.somaPercentuais(E.cfgMarketplace(c), Math.max(0, ...canais().map(E.maiorComissaoCanal)));
+    const c = cfg(), pro = isPro(), somaCfg = E.somaPercentuais(E.cfgMarketplace(c), Math.max(0, ...canais().map(maiorCom)));
     return `<div class="main-head"><h1>Custos e margens</h1></div>
     <form data-form="negocio" class="card" novalidate><h3>Dados do seu negócio</h3>
       <p class="muted">Aparecem no PDF e no texto do WhatsApp dos orçamentos.</p>
@@ -569,7 +585,7 @@ const views = {
 
     <div class="card"><h3>Canais de venda (marketplaces) ${pro ? '' : '<span class="badge pro">Pro</span>'}</h3>
       <div class="table-wrap"><table><thead><tr><th>Canal</th><th>Comissão por faixa de preço do anúncio</th><th></th></tr></thead><tbody>
-      ${canais().map(ch => `<tr><td><span class="cor-dot" data-cor="${corCanal(ch)}"></span>${esc(ch.nome)}</td><td class="small">${E.faixasDoCanal(ch).map(f => `a partir de ${fmtR(f.de)}: ${esc(E.descreverFaixa(f))}`).join('<br>')}${ch.freteVendedor > 0 ? `<br>envio pago por você: ${fmtR(ch.freteVendedor)} ${UNID_FRETE[unidFrete(ch)]}${ch.freteAPartir > 0 && unidFrete(ch) === 'anuncio' ? ` a partir de ${fmtR(ch.freteAPartir)}` : ''}` : ehML(ch) ? '<br><span class="muted">envio: informe no orçamento</span>' : ''}</td>
+      ${canais().map(ch => `<tr><td><span class="cor-dot" data-cor="${corCanal(ch)}"></span>${esc(ch.nome)}</td><td class="small">${E.faixasDoCanal(ch).map(f => `a partir de ${fmtR(f.de)}: ${esc(E.descreverFaixa(f))}`).join('<br>')}${extraCanal(ch) ? `<br>+ ${fmtP(extraCanal(ch))} de ads/afiliado` : ''}${ch.nota ? `<br><span class="muted">${esc(ch.nota)}</span>` : ''}${ch.freteVendedor > 0 ? `<br>envio pago por você: ${fmtR(ch.freteVendedor)} ${UNID_FRETE[unidFrete(ch)]}${ch.freteAPartir > 0 && unidFrete(ch) === 'anuncio' ? ` a partir de ${fmtR(ch.freteAPartir)}` : ''}` : ehML(ch) ? '<br><span class="muted">envio: informe no orçamento</span>' : ''}</td>
         <td class="num">${pro ? `<button class="btn ghost sm" data-action="editar-canal" data-id="${esc(ch.id)}">Editar</button> <button class="btn ghost sm" data-action="rm-canal" data-id="${esc(ch.id)}">Remover</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>
       ${pro && canais().some(x => x.id === S.editCanal) ? formFaixas(canais().find(x => x.id === S.editCanal)) : ''}
@@ -680,9 +696,70 @@ function tabelaCalcs(rows, acoes) {
   </tbody></table></div>`;
 }
 
+// Mesmo produto, quantidade e preço por anúncio em todos os canais; avisa quando ficar logo abaixo de um degrau de faixa lucra mais.
+function tabelaComparacao(d, ec, lista) {
+  const pa = S.precoTeste > 0 ? S.precoTeste : ec.precoAnuncio, q = ec.anuncios || 1;
+  const linhas = lista.map(ch => {
+    const e2 = calcular({ ...d, canalVendaId: ch.id }).categorias.ecommerce, b = e2.pricing.breakdown(pa * q), env = envioDe(b, ch, d);
+    return { ch, b, tar: b.taxaFixaV - env, env: env + e2.freteFixo, deg: N.degrau(e2.pricing.breakdown, E.faixasDoCanal(e2.canal), pa, q) };
+  });
+  const melhor = linhas.reduce((a, x) => x.b.lucro > a.b.lucro ? x : a);
+  const degraus = linhas.filter(x => x.deg);
+  return `<div class="table-wrap"><table class="comp-ml"><thead><tr><th>Canal</th><th>Faixa aplicada</th><th class="num">Comissão</th><th class="num">Tarifa fixa</th><th class="num">Envio</th><th class="num">Total de taxas</th><th class="num">Lucro líquido</th><th class="num">Margem</th></tr></thead><tbody>
+    ${linhas.map(x => `<tr${x === melhor ? ' class="melhor"' : ''}><td><span class="cor-dot" data-cor="${corCanal(x.ch)}"></span>${esc(x.ch.nome)}${x === melhor ? ' <span class="badge">maior lucro</span>' : ''}${x.deg ? ' <span class="badge warn">perto de degrau</span>' : ''}</td><td class="small">${esc(E.descreverFaixa(x.b.faixa))}</td><td class="num">${fmtR(x.b.comissaoPctV)} (${fmtP(x.b.faixa.comissao)})</td><td class="num">${fmtR(x.tar)}</td><td class="num">${fmtR(x.env)}</td><td class="num">${fmtR(x.b.comissaoPctV + x.tar + x.env)}</td><td class="num${x.b.lucro < 0 ? ' neg' : ''}">${fmtR(x.b.lucro)}</td><td class="num">${fmtP(x.b.margemReal)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="small muted">Preço testado: ${fmtR(pa)} por anúncio${q > 1 ? ` × ${q} anúncios` : ''}. O lucro já desconta custo de produção, impostos, operação, comissão (com ads/afiliado do canal), tarifas e envio.${linhas.some(x => ehML(x.ch)) ? ' O Premium do ML cobra mais, mas oferece parcelamento sem juros e mais exposição.' : ''}</p>
+    ${degraus.length ? `<div class="alert warn"><b>Degraus de faixa</b><ul>${degraus.map(x => `<li>${esc(x.ch.nome)}: vendendo a <b>${fmtR(x.deg.preco)}</b> por anúncio você lucra <b>${fmtR(x.deg.ganho)}</b> a mais${q > 1 ? ' no pedido' : ''}, porque fica abaixo da faixa seguinte.</li>`).join('')}</ul></div>` : ''}`;
+}
+// Venda direta num cartão só: preço cheio (redes sociais/WhatsApp) ou de negociação (mínimo), escolhido por um seletor.
+// As categorias salvas continuam 'social' e 'minima' (orçamentos antigos abrem iguais).
+function diretaCard(d, cat, kitS) {
+  const sel = d.categoriaVenda === 'social' || d.categoriaVenda === 'minima', x = d.categoriaVenda === 'minima' ? cat.minima : cat.social;
+  const pill = (id, rot, c) => `<label class="pill${d.categoriaVenda === id ? ' on' : ''}"><input type="radio" name="categoriaVenda" value="${id}"${d.categoriaVenda === id ? ' checked' : ''}>${rot} <b>${fmtR(c.unit)}</b></label>`;
+  return `<div class="price-opt cat cat-social${sel ? ' sel' : ''}" role="group" aria-label="Venda direta"><b>Venda direta (redes sociais / WhatsApp)</b>
+    <div class="p">${fmtR(x.unit)} <span class="small">por peça na vitrine</span></div>
+    <div class="small calc-real">Preço calculado: ${fmtR(x.bruto)} por peça</div>
+    <div class="seg">${pill('social', 'Preço cheio', cat.social)}${pill('minima', 'Negociação', cat.minima)}</div>
+    <div class="small muted">Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça · total ${fmtR(x.preco)}${kitS(x)}</div>
+    <div class="small">Lucro ${fmtR(x.b.lucro)} · margem ${fmtP(x.b.margemReal)} · piso ${fmtR(x.pricing.precoMinimo)}</div></div>`;
+}
+// Resumo didático do preço escolhido + leituras para decidir (lucro por hora, equilíbrio, piso, efeito do desconto)
+function resumoPreco(d, r, c, ec, envF, fixoF) {
+  const fb = r.final, q = r.qtd || 1, mk = r.categoria === 'ecommerce', ch = mk ? ec.canal : null;
+  const ex = mk ? extraCanal(ch) : 0, adsV = fb.preco * ex, taxas = fb.preco - fb.lucro - r.custoTotal;
+  const pricing = r.categorias[r.categoria].pricing, meta = mk ? E.cfgMarketplace(c) : c;
+  const cc = r.categorias[r.categoria], real = (cc.bruto || 0) * (mk ? cc.anuncios || 1 : q); // preço calculado, antes da vitrine
+  let lo = 0, hi = Math.max(fb.preco, r.custoTotal) * 4 + 100; // equilíbrio: menor preço sem prejuízo (busca binária)
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (pricing.breakdown(m).lucro < 0) lo = m; else hi = m; }
+  const horas = r.tempoImpressaoTotal || horasTotais(d) * q, porReal = 1 - (c.percImpostos || 0) - (c.percOperacional || 0) - (mk ? fb.faixa.comissao + (fb.faixa.taxaPct || 0) : 0);
+  const linha = (rot, v, pct) => v > 0.005 ? `<div class="kv"><span>${rot}${pct != null ? ` (${fmtP(pct)})` : ''}</span><b>${fmtR(v)}</b></div>` : '';
+  const ok = fb.margemReal + 1e-9 >= meta.percMargem, baixo = fb.margemReal < meta.percMargemMinima - 1e-9;
+  return `<div id="det-preco" class="resumo mt">
+    <div class="resumo-top"><span class="small resumo-rot">Preço de vitrine · ${mk && ch ? esc(ch.nome) : NOME_CAT[r.categoria]}</span><span class="badge">${mk ? esc(E.descreverFaixa(fb.faixa)) : 'sem comissão'}</span></div>
+    <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>
+    ${real > 0 ? `<p class="small calc-real resumo-real">Preço calculado: <b>${fmtR(real)}</b>. ${r.trava ? 'O preço está travado no valor combinado.' : r.descontoComercial > 0 ? `Com o desconto de ${fmtR(r.descontoComercial)}.` : Math.abs(fb.preco - real) < 0.005 ? '' : `O arredondamento para a vitrine ${fb.preco > real ? 'soma' : 'tira'} <b>${fmtR(Math.abs(fb.preco - real))}</b> ${fb.preco > real ? 'ao' : 'do'} seu preço.`}</p>` : ''}
+    <div class="resumo-tiles"><div><span class="small">Custo de produção</span><b>${fmtR(r.custoTotal)}</b></div>
+      <div><span class="small">Lucro líquido</span><b class="${fb.lucro < 0 ? 'neg' : 'pos'}">${fmtR(fb.lucro)}</b> <span class="small">(${fmtP(fb.margemReal)})</span></div></div>
+    ${linha(`Comissão ${mk && ch ? esc(ch.nome) : ''}`, fb.comissaoPctV - adsV, mk ? fb.faixa.comissao - ex : null)}
+    ${linha('Ads e afiliado', adsV, ex)}
+    ${linha('Tarifa fixa', fb.taxaFixaV - envF)}
+    ${linha(`Envio pago por você (${UNID_FRETE[unidFrete(ch)]})`, envF + fixoF)}
+    ${linha('Impostos', fb.impostoV, c.percImpostos || 0)}
+    ${linha('Operação', fb.operacionalV, c.percOperacional || 0)}
+    <div class="kv total"><span>Total de taxas e despesas</span><b>${fmtR(taxas)}</b></div>
+    <div class="kv"><span>Valor líquido após taxas (paga a produção e o lucro)</span><b>${fmtR(fb.preco - taxas)}</b></div>
+    ${r.freteCliente > 0 ? `<div class="kv"><span>Total cobrado do cliente (frete de ${fmtR(r.freteCliente)} não é lucro)</span><b>${fmtR(r.totalCliente)}</b></div>` : ''}
+    <h4>Para decidir</h4><ul class="decidir small">
+      <li class="${baixo ? 'neg' : ok ? 'pos' : ''}">Margem de <b>${fmtP(fb.margemReal)}</b> ${ok ? 'atinge a' : 'abaixo da'} meta de ${fmtP(meta.percMargem)}${baixo ? `, e abaixo da mínima de ${fmtP(meta.percMargemMinima)}` : ''}.</li>
+      ${horas > 0 ? `<li>Lucro por hora de impressão: <b>${fmtR(fb.lucro / horas)}</b> (${fmtH(horas)} de máquina).</li>` : ''}
+      <li>Equilíbrio: abaixo de <b>${fmtR(hi)}</b>${q > 1 ? ` (${fmtR(hi / q)} por peça)` : ''} você paga para vender.</li>
+      <li>Piso de segurança (margem mínima de ${fmtP(meta.percMargemMinima)}): <b>${fmtR(pricing.precoMinimo)}</b>.</li>
+      ${porReal > 0 ? `<li>Cada R$ 1,00 de desconto tira <b>${fmtR(porReal)}</b> do seu lucro.</li>` : ''}</ul>
+    <p class="small muted">Preço de vitrine é o calculado arredondado para terminar em ,90 (por peça nas vendas diretas, por anúncio no marketplace), sem nunca ficar abaixo do piso. É o valor que você anuncia; lucro e taxas acima já usam ele.</p></div>`;
+}
 function resultado() {
   const d = S.draft, r = calcular(d), c = cfg();
-  const soma = d.categoriaVenda === 'ecommerce' ? E.somaPercentuais(E.cfgMarketplace(c), E.maiorComissaoCanal(canais().find(x => x.id === d.canalVendaId))) : E.somaPercentuais(c, 0);
+  const soma = d.categoriaVenda === 'ecommerce' ? E.somaPercentuais(E.cfgMarketplace(c), maiorCom(canais().find(x => x.id === d.canalVendaId))) : E.somaPercentuais(c, 0);
   const avisos = [];
   const erros = S.calcErros ? errosCalc(d, r) : [];
   S.calcErros = erros.length ? erros : null;
@@ -701,18 +778,9 @@ function resultado() {
   const fixoF = r.categoria === 'ecommerce' ? ec.freteFixo || 0 : 0;
   if (d.categoriaVenda === 'ecommerce' && ec.kitIncompleto) avisos.push(alerta(`${d.quantidade} peças em kits de ${ec.kit} = ${ec.anuncios} anúncios, o último com ${ec.kitIncompleto} peça(s). As tarifas são cobradas por anúncio inteiro.`, 'warn'));
   if (!ec.pricing.pisoValido) avisos.push(alerta('Marketplace: com essas taxas nenhuma faixa de preço atinge a margem mínima. O preço mostrado não é recomendação.'));
-  // Comparação das modalidades do Mercado Livre no mesmo preço de anúncio
-  const mls = canaisEcom.filter(ehML);
-  const comparar = d.categoriaVenda === 'ecommerce' && ehML(ec.canal) && mls.length > 1 ? mls.map(ch => {
-    const e2 = calcular({ ...d, canalVendaId: ch.id }).categorias.ecommerce, b = e2.pricing.breakdown(ec.preco);
-    return { ch, b, tar: b.taxaFixaV - envioDe(b, ch, d), env: envioDe(b, ch, d) + e2.freteFixo };
-  }) : [];
-  const melhor = comparar.length ? comparar.reduce((a, x) => x.b.lucro > a.b.lucro ? x : a) : null;
-  const tabComp = comparar.length ? `<h3 class="mt">Comparação no mesmo preço (${fmtR(ec.preco)})</h3>
-    <div class="table-wrap"><table class="comp-ml"><thead><tr><th>Modalidade</th><th class="num">Comissão</th><th class="num">Tarifa fixa</th><th class="num">Envio</th><th class="num">Total de taxas</th><th class="num">Lucro líquido</th><th class="num">Margem</th></tr></thead><tbody>
-    ${comparar.map(x => `<tr${x === melhor ? ' class="melhor"' : ''}><td>${esc(x.ch.nome)}${x === melhor ? ' <span class="badge">maior lucro</span>' : ''}</td><td class="num">${fmtR(x.b.comissaoPctV)} (${fmtP(x.b.faixa.comissao)})</td><td class="num">${fmtR(x.tar)}</td><td class="num">${fmtR(x.env)}</td><td class="num">${fmtR(x.b.comissaoPctV + x.tar + x.env)}</td><td class="num">${fmtR(x.b.lucro)}</td><td class="num">${fmtP(x.b.margemReal)}</td></tr>`).join('')}
-    </tbody></table></div><p class="small muted">O Premium cobra mais, mas oferece parcelamento sem juros ao comprador e mais exposição no Mercado Livre.</p>` : '';
-  const kitS = c => cat.social.kitSocial > 1 ? ` · kit de ${cat.social.kitSocial}: ${fmtR(c.precoKit)}` : '';
+  const tabComp = d.categoriaVenda === 'ecommerce' && canaisEcom.length > 1 ? `<h3 class="mt">Verificador: todos os marketplaces no mesmo preço</h3>
+    <div class="grid g3"><div><label for="c-teste">Testar outro preço por anúncio (R$) <span class="hint">Simulação: não muda o orçamento. Vazio = preço sugerido de ${fmtR(ec.precoAnuncio)}.</span></label><input id="c-teste" type="number" min="0" step="0.01" value="${S.precoTeste || ''}" inputmode="decimal"></div></div>
+    <div id="comp-tab">${tabelaComparacao(d, ec, canaisEcom)}</div>` : '';  const kitS = c => cat.social.kitSocial > 1 ? ` · kit de ${cat.social.kitSocial}: ${fmtR(c.precoKit)}` : '';
   const producao = !pl?.usaLote ? '' : pl.modo === 'compartilhado'
     ? `<h3 class="mt">Produção</h3><p class="small">Rateio: ${fmtP(pl.participacaoTotal || 0)} de uma fornada${pl.fornadasCompletas > 0 ? ` (${pl.fornadasCompletas} completa(s) + ${pl.pecasResiduais} peça(s))` : ''} · material ${r.pesoTotal.toFixed(0)} g · tempo ${fmtH(r.tempoImpressaoTotal)}</p>`
     : `<h3 class="mt">Produção</h3>${pl.fornadas.map(f => `<div class="kv"><span>Fornada ${f.numero}${f.tipo === 'parcial' ? ' (parcial' + (f.estimado ? ', estimada' : '') + ')' : f.completada ? ' (completada)' : ''}</span><b>${f.unidades} peça(s) · ${f.peso.toFixed(0)} g · ${fmtH(f.tempo)}</b></div>`).join('')}
@@ -732,10 +800,9 @@ function resultado() {
     ${producao}
     <h3 class="mt">Preço de venda</h3>
     ${r.atacadoAtivo ? alerta(`Desconto de atacado de ${fmtP(c.descAtacado)} aplicado nas vendas diretas.`, 'info') : ''}
-    <div class="prices">
-      ${opt('social', 'Redes sociais / WhatsApp', `${fmtR(cat.social.unit)} <span class="small">por peça</span>`, `Total ${fmtR(cat.social.preco)}${kitS(cat.social)}`, cat.social.b, cat.social.pricing.precoMinimo)}
-      ${opt('minima', 'Preço mínimo (negociação)', `${fmtR(cat.minima.unit)} <span class="small">por peça</span>`, `Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça · total ${fmtR(cat.minima.preco)}${kitS(cat.minima)}`, cat.minima.b, cat.minima.pricing.precoMinimo)}
-      ${opt('ecommerce', canaisEcom.length ? `<select id="c-canal" class="cat-select" name="canalVendaId" aria-label="Marketplace">${canaisEcom.map(ch => `<option value="${esc(ch.id)}"${ch.id === ec.canal?.id ? ' selected' : ''}>${esc(ch.nome)}</option>`).join('')}</select>` : 'Marketplace <span class="small">(cadastre um canal em Custos e margens)</span>', `${fmtR(ec.precoAnuncio)} <span class="small">por anúncio${ec.kit > 1 ? ` (kit de ${ec.kit})` : ''}</span>`, `Total ${fmtR(ec.preco)} · taxas ${fmtR(ec.b.comissaoV)} · ${esc(E.descreverFaixa(ec.b.faixa))}`, ec.b, ec.pricing.precoMinimo, corCanal(ec.canal))}
+    <div class="prices prices-2">
+      ${diretaCard(d, cat, kitS)}
+      ${opt('ecommerce', canaisEcom.length ? `<select id="c-canal" class="cat-select" name="canalVendaId" aria-label="Marketplace">${canaisEcom.map(ch => `<option value="${esc(ch.id)}"${ch.id === ec.canal?.id ? ' selected' : ''}>${esc(ch.nome)}</option>`).join('')}</select>` : 'Marketplace <span class="small">(cadastre um canal em Custos e margens)</span>', `${fmtR(ec.precoAnuncio)} <span class="small">por anúncio na vitrine${ec.kit > 1 ? ` (kit de ${ec.kit})` : ''}</span><div class="small calc-real">Preço calculado: ${fmtR(ec.bruto)} por anúncio</div>`, `Total ${fmtR(ec.preco)} · taxas ${fmtR(ec.b.comissaoV)} · ${esc(E.descreverFaixa(ec.b.faixa))}`, ec.b, ec.pricing.precoMinimo, corCanal(ec.canal))}
     </div>
     ${tabComp}
     ${r.descontoComercial > 0 || r.freteCliente > 0 ? `<div class="kv"><span>Total ao cliente (com desconto/frete)</span><b>${fmtR(r.totalCliente)}</b></div>
@@ -743,19 +810,7 @@ function resultado() {
     ${r.trava ? `<div class="alert info">🔒 Preço travado em <b>${fmtR(r.trava.total)}</b> (${NOME_CAT[r.trava.categoria]}) desde ${fmtData(r.trava.data + 'T00:00:00')}. Mudanças de custo não alteram o valor combinado; o lucro mostrado usa os custos atuais.
       <br><button type="button" class="btn link" data-action="destravar">Destravar e recalcular</button></div>` : ''}
     ${r.final.abaixoMinimo && !r.trava ? alerta('Com este desconto o preço fica abaixo do piso de segurança.') : ''}
-    <details id="det-preco" class="mt"${S.detPreco ? ' open' : ''}><summary>Como o preço foi calculado</summary>
-      <div class="kv"><span>Preço de venda (${NOME_CAT[r.categoria]})</span><b>${fmtR(fb.preco)}</b></div>
-      <div class="kv"><span>− Custo de produção</span><b>${fmtR(r.custoTotal)}</b></div>
-      <div class="kv"><span>− Impostos (${fmtP(c.percImpostos || 0)})</span><b>${fmtR(fb.impostoV)}</b></div>
-      <div class="kv"><span>− Operação (${fmtP(c.percOperacional || 0)})</span><b>${fmtR(fb.operacionalV)}</b></div>
-      ${fb.comissaoPctV > 0 ? `<div class="kv"><span>− Comissão ${r.categoria === 'ecommerce' && ec.canal ? esc(ec.canal.nome) : 'do marketplace'} (${fmtP(fb.faixa.comissao)})</span><b>${fmtR(fb.comissaoPctV)}</b></div>` : ''}
-      ${fb.taxaFixaV - envF > 0.005 ? `<div class="kv"><span>− Tarifa fixa por venda</span><b>${fmtR(fb.taxaFixaV - envF)}</b></div>` : ''}
-      ${envF + fixoF > 0 ? `<div class="kv"><span>− Envio pago por você (${UNID_FRETE[unidFrete(ec.canal)]})</span><b>${fmtR(envF + fixoF)}</b></div>` : ''}
-      <div class="kv"><span>= Valor líquido após taxas</span><b>${fmtR(fb.preco - fb.impostoV - fb.operacionalV - fb.comissaoV - fixoF)}</b></div>
-      <div class="kv"><span>= Custo total da operação</span><b>${fmtR(fb.preco - fb.lucro)}</b></div>
-      <div class="kv"><span>= Lucro líquido (margem ${fmtP(fb.margemReal)})</span><b>${fmtR(fb.lucro)}</b></div>
-      ${r.freteCliente > 0 ? `<div class="kv"><span>Total cobrado do cliente (com frete de ${fmtR(r.freteCliente)}, que não é lucro)</span><b>${fmtR(r.totalCliente)}</b></div>` : ''}
-      <p class="small muted">Preços de vitrine terminam em ,90 (por peça nas vendas diretas, por anúncio no marketplace), nunca abaixo do piso. Piso = menor preço que ainda garante a margem mínima.</p></details>
+    ${resumoPreco(d, r, c, ec, envF, fixoF)}
     <div class="row"><button type="button" class="btn" data-action="salvar-calc"${soma >= 1 ? ' disabled' : ''}>${S.editId ? 'Salvar alterações' : 'Salvar orçamento'}</button>
       <button type="button" class="btn ghost" data-action="whats">Copiar para WhatsApp</button>
       <button type="button" class="btn ghost" data-action="pdf">Gerar PDF</button></div>
@@ -813,14 +868,12 @@ function render() {
   if (!views[S.route]) S.route = 'visao';
   if (S.route !== 'assistente') S.wiz = null; // sair do assistente descarta as respostas
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + S.route));
-  S.detPreco = document.getElementById('det-preco')?.open ?? S.detPreco;
   view.innerHTML = views[S.route]();
   pintar(); rotular(view); window.makerTema?.();
   if (S.route === 'calc') guardarRascunho();
 }
 function renderResultado() {
   const el = document.getElementById('calc-result'); if (!el) return;
-  S.detPreco = document.getElementById('det-preco')?.open ?? S.detPreco; // mantém aberto/fechado ao recalcular
   el.innerHTML = resultado(); pintar();
 }
 
@@ -879,7 +932,7 @@ const actions = {
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
   async 'rm-compra'(b) { S.settings.compras = listaCompras().filter(k => k.id !== b.dataset.id); await salvarSettings(); render(); },
-  novo() { if (!descartar()) return; S.draft = emptyDraft(); S.editId = null; S.sujo = false; if (S.route === 'calc') render(); },
+  novo() { if (!descartar()) return; S.precoTeste = 0; S.draft = emptyDraft(); S.editId = null; S.sujo = false; if (S.route === 'calc') render(); },
   'add-mat'() { S.draft.materiaisItens.push({ lineId: uid(), materialId: ultimoMat(), peso: 0 }); render(); },
   'rm-mat'(b) { S.draft.materiaisItens = S.draft.materiaisItens.filter(x => x.lineId !== b.dataset.id); render(); },
   'add-ext'() { S.draft.extrasItens.push({ lineId: uid(), extraId: extras()[0]?.id || '', quantidade: 1 }); render(); },
@@ -897,7 +950,7 @@ const actions = {
     S.editId = saved.id; S.sujo = false; toast('Orçamento salvo.'); render();
     try { const m = d.materiaisItens.find(it => it.materialId)?.materialId; if (m) localStorage.setItem(ultimoMatKey(), m); } catch { /* sem armazenamento */ }
   },
-  abrir(b) { const d = pedidoDe(b.dataset.id); if (!d || !descartar()) return; S.sujo = false; S.draft = d; S.editId = b.dataset.id; location.hash = '#/calc'; },
+  abrir(b) { const d = pedidoDe(b.dataset.id); if (!d || !descartar()) return; S.sujo = false; S.precoTeste = 0; S.draft = d; S.editId = b.dataset.id; location.hash = '#/calc'; },
   destravar() { const d = S.draft; d.precoTravado = null; if (STATUS_TRAVA.includes(d.status)) d.status = 'Orçamento'; render(); },
   duplicar(b) {
     const proprio = b.dataset.id === S.editId && S.route === 'calc';
@@ -1073,10 +1126,11 @@ const forms = {
     }
     if (new Set(faixas.map(f => f.de)).size !== faixas.length) return toast('Duas faixas começam no mesmo valor. Ajuste o "a partir de".');
     if (faixas.every(f => f.comissao + (f.taxaPct || 0) >= 0.95)) return toast('Comissão + tarifa % somam 95% ou mais em todas as faixas: não sobra preço possível.');
-    const freteUnidade = UNID_FRETE[fd.get('freteUnidade')] ? fd.get('freteUnidade') : 'anuncio';
+    const freteUnidade = UNID_FRETE[fd.get('freteUnidade')] ? fd.get('freteUnidade') : 'anuncio', percExtra = Math.min(num(fd.get('percExtra')), 50) / 100;
+    if (faixas.every(f => f.comissao + (f.taxaPct || 0) + percExtra >= 0.95)) return toast('Comissão + tarifa % + ads/afiliado somam 95% ou mais em todas as faixas.');
     const id = S.editCanal;
     const freteAPartir = num(fd.get('freteAPartir')), freteVendedor = num(fd.get('freteVendedor'));
-    S.settings.canais = canais().map(x => x.id === id ? { ...x, nome, cor: HEX.test(cor) ? cor : undefined, faixas, comissao: Math.max(...faixas.map(f => f.comissao)), freteAPartir, freteVendedor, freteUnidade } : x);
+    S.settings.canais = canais().map(x => x.id === id ? { ...x, nome, cor: HEX.test(cor) ? cor : undefined, faixas, comissao: Math.max(...faixas.map(f => f.comissao)), freteAPartir, freteVendedor, freteUnidade, percExtra } : x);
     S.editCanal = null; await salvarSettings(); toast('Canal salvo.'); render();
   },
   async canal(fd) {
@@ -1157,6 +1211,8 @@ view.addEventListener('change', e => {
 });
 view.addEventListener('input', e => {
   if (e.target.dataset.hist) { S.hist[e.target.dataset.hist] = e.target.value; const t = document.getElementById('hist-tabela'); t.innerHTML = histTabela(); rotular(t); return; }
+  if (e.target.id === 'c-teste') { S.precoTeste = num(e.target.value); const d = S.draft, r = calcular(d), el = document.getElementById('comp-tab');
+    if (el) { el.innerHTML = tabelaComparacao(d, r.categorias.ecommerce, canais().filter(ch => E.faixasDoCanal(ch).some(f => f.comissao > 0 || f.taxaFixa > 0))); pintar(); rotular(el); } return; }
   const fp = e.target.closest('form[data-form=params]');
   if (fp) { const fd = new FormData(fp), c = { ...cfg() }; PARAMS.forEach(([k, , t]) => { if (fd.has(k)) c[k] = t === 'pct' ? num(fd.get(k)) / 100 : num(fd.get(k)); }); document.getElementById('mk-live').innerHTML = textoMarkup(c); return; }
   if (e.target.closest('form[data-form=wiz]')) { lerWiz(e.target.closest('form')); const pv = document.getElementById('wiz-prev'); if (pv) pv.innerHTML = previaWiz(); return; }

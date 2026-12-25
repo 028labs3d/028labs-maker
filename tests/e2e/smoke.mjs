@@ -148,7 +148,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const resT = (await page.textContent('#calc-result')).replace(/\u00a0/g, ' ');
   check(resT.includes('Preço travado em R$ 71,60'), `[${vp.nome}] preço travado não muda quando o custo sobe`);
   await page.fill('#c-mo', '10');
-  const minT = (await page.textContent('.cat-minima')).replace(/\u00a0/g, ' ');
+  const minT = (await page.textContent('.cat-social')).replace(/\u00a0/g, ' ');
   check(/Negocie entre R\$ [\d,.]+ e R\$ [\d,.]+ por peça/.test(minT), `[${vp.nome}] preço mínimo mostra a faixa de negociação`);
   // WhatsApp e PDF
   await page.click('#calc-result [data-action=whats]'); await page.waitForTimeout(200);
@@ -218,8 +218,12 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-kit', '4'); await page.fill('#c-kits', '3');
   const resK = await page.textContent('#calc-result');
   check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');
-  await page.click('#det-preco summary'); await page.fill('#c-mo', '12');
-  check(await page.$eval('#det-preco', e => e.open) && (await page.textContent('#det-preco')).includes('Lucro líquido'), 'P2: "como o preço foi calculado" abre e continua aberto ao editar');
+  await page.fill('#c-mo', '12');
+  const res12 = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
+  check(res12.includes('Lucro líquido') && res12.includes('Total de taxas e despesas') && res12.includes('Para decidir') && res12.includes('Equilíbrio') && /Preço calculado: R\$ [\d,.]+/.test(res12), 'Resumo do preço sempre visível: vitrine, calculado, taxas e leituras para decidir');
+  await page.click('.cat-social .pill:has(input[value=minima])'); await page.waitForTimeout(100);
+  check(await page.isChecked('input[name=categoriaVenda][value=minima]') && (await page.textContent('.resumo-rot')).includes('Preço mínimo'), 'Venda direta: seletor troca para o preço de negociação no mesmo cartão');
+  await page.click('.cat-social .pill:has(input[value=social])'); await page.waitForTimeout(100);
   await page.check('[name=usaLote]'); await page.waitForSelector('#c-cap');
   await page.fill('#c-qtd', '25'); await page.fill('#c-cap', '10');
   const resF = await page.textContent('#calc-result');
@@ -273,7 +277,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(off && !(await page.isVisible('#net-banner')), 'P2: aviso fixo de sem internet aparece e some');
   // P3: seletor de marketplace no cartão, seções recolhíveis, compras, impressora padrão, feedback, backup
   await page.goto(base + '/app.html#/calc');
-  check(await page.locator('.cat-ecommerce select.cat-select option').count() === 3, 'P3: cartão do marketplace tem seletor (Shopee / ML Clássico / ML Premium)');
+  check(await page.locator('.cat-ecommerce select.cat-select option').count() === 4, 'P3: cartão do marketplace tem seletor (Shopee / ML Clássico / ML Premium / TikTok Shop)');
   // Mercado Livre Clássico × Premium: taxas próprias, envio pago pelo vendedor e comparação
   await page.selectOption('.cat-ecommerce select.cat-select', 'canal-mercadolivre');
   await page.check('input[name=categoriaVenda][value=ecommerce]'); await page.waitForTimeout(150);
@@ -282,15 +286,19 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.selectOption('.cat-ecommerce select.cat-select', 'canal-mercadolivre-premium'); await page.waitForTimeout(150);
   check((await page.textContent('.cat-ecommerce')).includes('17,0%') && await page.textContent('.cat-ecommerce .p') !== precoCl && await page.inputValue('#c-nome') === 'P2', 'ML: Premium recalcula com a comissão própria sem perder os dados');
   const comp = page.locator('table.comp-ml tbody tr');
-  check(await comp.count() === 2 && (await page.textContent('table.comp-ml tr.melhor')).includes('Clássico'), 'ML: comparação no mesmo preço aponta o Clássico com maior lucro');
+  const lucroDe = async nome => { const t = await comp.filter({ hasText: nome }).locator('td').nth(6).textContent(); return parseFloat(t.replace(/[^0-9,-]/g, '').replace(',', '.')); };
+  check(await comp.count() === 4 && await lucroDe('Clássico') > await lucroDe('Premium') && await page.locator('table.comp-ml tr.melhor').count() === 1, 'Verificador: os 4 marketplaces no mesmo preço, Clássico lucra mais que Premium');
+  await page.fill('#c-teste', '84.90'); await page.waitForTimeout(100);
+  const ver = (await page.textContent('#comp-tab')).replace(/\u00a0/g, ' ');
+  check(ver.includes('Preço testado: R$ 84,90') && ver.includes('Degraus de faixa') && ver.includes('Shopee: vendendo a R$ 79,99') && await page.evaluate(() => document.activeElement?.id) === 'c-teste', 'Verificador: preço testado sem perder o foco e alerta de degrau da Shopee');
+  await page.fill('#c-teste', ''); await page.waitForTimeout(100);
   const moAntes = await page.inputValue('#c-mo');
   await page.fill('#c-mo', '300'); await page.fill('#c-fretev', '22'); await page.waitForTimeout(150);
-  await page.click('#det-preco > summary');
   const det = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
   const precoAnuncio = await page.$eval('.cat-ecommerce .p', e => parseFloat(e.textContent.replace(/[^0-9,]/g, '').replace(',', '.')));
   check(precoAnuncio >= 79 && det.includes('Envio pago por você') && !det.includes('Tarifa fixa'), 'ML: envio informado no orçamento entra no cálculo (anúncio acima de R$ 79)');
-  check(det.includes('Custo total da operação') && det.includes('Comissão Mercado Livre Premium'), 'ML: detalhamento mostra comissão do canal e custo total da operação');
-  await page.fill('#c-fretev', ''); await page.fill('#c-mo', moAntes); await page.click('#det-preco > summary');
+  check(det.includes('Total de taxas e despesas') && det.includes('Comissão Mercado Livre Premium'), 'ML: detalhamento mostra comissão do canal e custo total da operação');
+  await page.fill('#c-fretev', ''); await page.fill('#c-mo', moAntes);
   await page.check('input[name=categoriaVenda][value=social]'); await page.waitForTimeout(100);
   await page.selectOption('.cat-ecommerce select.cat-select', 'canal-shopee');
   check((await page.textContent('.cat-ecommerce')).includes('20,0%'), 'P3: trocar o marketplace no cartão recalcula as taxas');
@@ -320,10 +328,8 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#f-fretev', '10'); await page.selectOption('#f-freteu', 'pedido');
   await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
   await page.goto(base + '/app.html#/calc'); await page.waitForTimeout(150);
-  await page.click('#det-preco > summary');
   const detP = await txt('#det-preco');
   check(await page.textContent('.cat-ecommerce .p') !== precoCnpj && detP.includes('Envio pago por você (por pedido)') && detP.includes('R$ 10,00') && detP.includes('Valor líquido após taxas'), 'Auditoria: envio por pedido entra uma vez, separado da tarifa');
-  await page.click('#det-preco > summary');
   await page.goto(base + '/app.html#/config'); await page.click('[data-action=editar-canal][data-id=canal-shopee]');
   await page.fill('#f-fretev', ''); await page.selectOption('#f-freteu', 'anuncio'); await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
   await page.goto(base + '/app.html#/calc'); await page.waitForTimeout(150);
@@ -457,7 +463,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
     expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
   await page.goto(base + '/app.html#/config'); await page.waitForSelector('[data-action=editar-canal]');
   const tab = await page.textContent('#view');
-  check(tab.includes('Mercado Livre Clássico') && tab.includes('Mercado Livre Premium') && tab.includes('16,0%') && await page.locator('[data-action=editar-canal]').count() === 3, 'ML: canais antigos viram Clássico (taxas preservadas) + Premium');
+  check(tab.includes('Mercado Livre Clássico') && tab.includes('Mercado Livre Premium') && tab.includes('16,0%') && tab.includes('TikTok Shop') && await page.locator('[data-action=editar-canal]').count() === 4, 'ML: canais antigos viram Clássico (taxas preservadas) + Premium, e ganham o TikTok Shop');
   db.user_settings = antes; await ctx.close();
 }
 { // Conta nova, vazia: botão "Começar com exemplos"

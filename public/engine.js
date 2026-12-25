@@ -465,10 +465,11 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
   // Venda mínima no marketplace: o anúncio com o mesmo desconto da venda mínima, nunca abaixo do piso do marketplace.
   const precoAnuncioMinimo = anuncios > 0 ? arredondar90((pricingEcom.recomendado.preco / anuncios) * fatorMinima + acrescimoPeca * kit, pisoAnuncio) : 0;
   const categorias = {
-    ecommerce: { id:'ecommerce', pricing: pricingEcom, preco: precoAnuncio * anuncios, canal: canalEcom, kit, precoAnuncio, anuncios, kitIncompleto, freteFixo: freteFixoEcom },
-    social:    { id:'social',    pricing: pricingSocial, preco: arredondar90(socialUnitBruto, pisoPecaSocial) * qtd,
+    ecommerce: { id:'ecommerce', pricing: pricingEcom, preco: precoAnuncio * anuncios, canal: canalEcom, kit, precoAnuncio, anuncios, kitIncompleto, freteFixo: freteFixoEcom,
+      bruto: anuncios > 0 ? pricingEcom.recomendado.preco / anuncios + acrescimoPeca * kit : 0 }, // MAKER: preço calculado por anúncio, antes da vitrine
+    social:    { id:'social',    pricing: pricingSocial, bruto: socialUnitBruto, preco: arredondar90(socialUnitBruto, pisoPecaSocial) * qtd,
                  kitSocial, precoKit: 0 },
-    minima:    { id:'minima',    pricing: pricingSocial, preco: Math.min(arredondarMinima(socialUnitBruto * fatorMinima, pisoPecaSocial), arredondar90(socialUnitBruto, pisoPecaSocial)) * qtd,
+    minima:    { id:'minima',    pricing: pricingSocial, bruto: socialUnitBruto * fatorMinima, preco: Math.min(arredondarMinima(socialUnitBruto * fatorMinima, pisoPecaSocial), arredondar90(socialUnitBruto, pisoPecaSocial)) * qtd,
                  kitSocial, precoKit: 0,
                  ecom: { canal: canalEcom, kit, precoAnuncio: precoAnuncioMinimo, abaixoPiso: precoAnuncioMinimo < pisoAnuncio - 1e-9 } },
   };
@@ -1046,4 +1047,4 @@ function runSelfTests(){
 }
 
 
-export { codigoPedido, DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };
+export { arredondar90, codigoPedido, DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };
