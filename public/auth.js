@@ -12,7 +12,7 @@ if (/type=recovery/.test(location.hash)) modo = 'nova-senha';
 
 function abrir(m) {
   document.querySelectorAll('form[data-modo]').forEach(f => f.classList.toggle('hidden', f.dataset.modo !== m));
-  document.title = { entrar: 'Entrar', cadastro: 'Criar conta', recuperar: 'Recuperar senha', 'nova-senha': 'Nova senha' }[m] + ' — 028Labs Maker';
+  document.title = { entrar: 'Entrar', cadastro: 'Criar conta', recuperar: 'Recuperar senha', 'nova-senha': 'Nova senha' }[m] + ' — MakerLab';
 }
 abrir(modo);
 if (conviteUrl) document.getElementById('c-convite').value = conviteUrl;

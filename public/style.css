@@ -373,3 +373,4 @@ th.ord button { all: unset; cursor: pointer; text-transform: inherit; letter-spa
 .det-custos > summary > span:first-child::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform .15s; }
 .det-custos[open] > summary > span:first-child::before { transform: rotate(90deg); }
 .det-custos > summary > span:first-child { color: var(--acc2, var(--blue)); }
+@media (max-width: 480px) { .site-header .logo-img { height: 20px; } .site-header .logo small { letter-spacing: .04em; padding-left: .4em; } .site-header .logo { gap: .35em; } }

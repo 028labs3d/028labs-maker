@@ -5,7 +5,7 @@
 set -euo pipefail
 SRC="$1/index.html"; COMMIT=$(git -C "$1" rev-parse --short HEAD)
 {
-echo "// Motor de cálculo do 028Labs Maker."
+echo "// Motor de cálculo do MakerLab."
 echo "// Extraído SEM ALTERAÇÕES de 028labs3d/028labs3d.github.io@$COMMIT (index.html) por scripts/extract-engine.sh."
 echo "// Não edite as fórmulas aqui sem rodar \`npm test\` (autotestes originais + casos de referência)."
 echo "const fmtR = n => (isFinite(n)?n:0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});"

@@ -1,4 +1,4 @@
-// Painel do 028Labs Maker. Toda autorização real está no banco (RLS + funções); aqui é só interface.
+// Painel do MakerLab. Toda autorização real está no banco (RLS + funções); aqui é só interface.
 import { sb, configured, esc, msgErro, toast } from './sb.js';
 import * as E from './engine.js';
 import * as N from './negocio.js';
@@ -1024,9 +1024,9 @@ const actions = {
   'cancelar-canal'() { S.editCanal = null; render(); },
   backup() {
     const limpa = r => { const { user_id, ...x } = r; return x; };
-    const dados = { app: '028labs-maker', versao: 1, exportado_em: new Date().toISOString(), settings: S.settings,
+    const dados = { app: '028labs-maker', /* id do formato de backup: mantido para importar arquivos antigos */ versao: 1, exportado_em: new Date().toISOString(), settings: S.settings,
       materials: S.materials.map(limpa), printers: S.printers.map(limpa), calculations: S.calcs.map(limpa) };
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' })), download: `028labs-maker-backup-${hoje()}.json` });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' })), download: `makerlab-backup-${hoje()}.json` });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
   async 'rm-compra'(b) { S.settings.compras = listaCompras().filter(k => k.id !== b.dataset.id); await salvarSettings(); render(); },
@@ -1076,7 +1076,7 @@ const actions = {
     const linhas = [['codigo', 'data', 'cliente', 'produto', 'quantidade', 'status', 'preco_escolhido', 'custo_total', 'valor', 'lucro'],
       ...S.calcs.map(c => [codigo(c.id), dataPedido(c), c.input?.cliente || '', c.nome, c.quantidade, c.input?.status || 'Orçamento', NOME_CAT[c.categoria], c.custo_total, c.preco, c.lucro])];
     const blob = new Blob(['﻿' + linhas.map(l => l.map(cel).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '028labs-maker-historico.csv'; a.click(); URL.revokeObjectURL(a.href);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'makerlab-historico.csv'; a.click(); URL.revokeObjectURL(a.href);
   },
   'crud-edit'(b) { S.editRow = { t: b.dataset.t, row: lista(b.dataset.t).find(x => x.id === b.dataset.id) }; render(); document.querySelector('form[data-form=crud] input')?.focus(); },
   'crud-cancel'() { S.editRow = null; render(); },
@@ -1152,7 +1152,7 @@ async function importarBackup(file) {
   progresso('Lendo o arquivo…', 5);
   let b; try { b = JSON.parse(await file.text()); } catch { return falha('Arquivo inválido: não é um JSON.'); }
   if (b && !b.app && Array.isArray(b.materiais) && Array.isArray(b.pedidos)) b = doAppOriginal(b);
-  if (b?.app !== '028labs-maker' || !Array.isArray(b.materials) || !Array.isArray(b.printers) || !Array.isArray(b.calculations)) return falha('Este arquivo não é um backup do 028Labs Maker nem uma exportação da calculadora 028Labs.');
+  if (b?.app !== '028labs-maker' || !Array.isArray(b.materials) || !Array.isArray(b.printers) || !Array.isArray(b.calculations)) return falha('Este arquivo não é um backup do MakerLab nem uma exportação da calculadora 028Labs.');
   if (!confirm(`Importar ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s)? As configurações atuais serão substituídas.`)) return progresso('', null);
   const pick = (r, ks) => Object.fromEntries(ks.filter(k => r[k] != null).map(k => [k, r[k]]));
   const settingsB = b.settings && typeof b.settings === 'object' && !Array.isArray(b.settings) ? { ...b.settings } : null;

@@ -1,4 +1,4 @@
-# Pendências de UX — 028Labs Maker
+# Pendências de UX — MakerLab
 
 Levantamento de dez/2026: comparação tela a tela do app original (`028labs3d.github.io`, `index.html`) com o Maker publicado.
 **Nada aqui foi executado ainda.** Prioridade: **P1** = atrapalha o beta · **P2** = importante · **P3** = depois.

@@ -1,4 +1,4 @@
-# 028Labs Maker
+# MakerLab
 
 Plataforma de precificação e gestão de custos para makers de impressão 3D.
 

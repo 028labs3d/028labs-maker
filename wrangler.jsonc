@@ -1,6 +1,6 @@
 // Deploy no Cloudflare (Workers com arquivos estáticos): só a pasta public/ é publicada.
 {
-  "name": "028labs-maker",
+  "name": "makerlab",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "not_found_handling": "404-page" }
 }

@@ -7,14 +7,14 @@ Nenhum serviço pede cartão. Não use trials que viram cobrança.
 2. **SQL Editor** → cole e rode `supabase/migrations/001_init.sql` e, depois, `supabase/migrations/002_seguranca.sql` (cada arquivo uma vez, em ordem).
 3. Crie o primeiro convite (no SQL Editor):
    `insert into public.invites (code, uses_left, grants_beta, note) values ('ESCOLHA-UM-CODIGO', 1, true, 'dono');`
-4. **Authentication → URL Configuration**: *Site URL* = endereço do Pages (ex.: `https://028labs-maker.pages.dev`); em *Redirect URLs* adicione `https://SEU-DOMINIO/app.html` e `https://SEU-DOMINIO/auth.html`.
+4. **Authentication → URL Configuration**: *Site URL* = endereço do Pages (ex.: `https://makerlab.028labs.workers.dev`); em *Redirect URLs* adicione `https://SEU-DOMINIO/app.html` e `https://SEU-DOMINIO/auth.html`.
 5. **Authentication → Providers → Email**: mantenha *Confirm email* ligado; senha mínima 8.
 6. Cadastre-se no site com o convite, confirme o e-mail e vire admin (SQL Editor):
    `update public.profiles set is_admin = true, plan = 'pro' where email = 'SEU-EMAIL';`
 7. **Project Settings → API**: copie a *Project URL* e a *anon/publishable key* para `public/config.js`. **Nunca** use a `service_role` key no site.
 
 ## 2. Cloudflare Pages (hospedagem)
-1. Workers & Pages → *Create* → importar o repositório `028labs-maker` (o `wrangler.jsonc` publica só `public/`).
+1. Workers & Pages → *Create* → importar o repositório `028labs-maker` (worker `makerlab`) (o `wrangler.jsonc` publica só `public/`).
 2. Build command: *(vazio)* · Deploy command: `npx wrangler deploy` (padrão). No fluxo antigo de Pages: output directory `public`.
 3. HTTPS e os cabeçalhos de segurança (`public/_headers`: CSP, HSTS, anti-iframe) são aplicados automaticamente.
 

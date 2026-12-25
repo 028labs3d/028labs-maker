@@ -1,4 +1,4 @@
-// Motor de cálculo do 028Labs Maker.
+// Motor de cálculo do MakerLab.
 // Extraído de 028labs3d/028labs3d.github.io@14f8706 (index.html) por scripts/extract-engine.sh. Desvios do original: procure "MAKER".
 // Não edite as fórmulas aqui sem rodar `npm test` (autotestes originais + casos de referência).
 const fmtR = n => (isFinite(n)?n:0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});

@@ -1,4 +1,4 @@
-# Auditoria de segurança — 028Labs Maker
+# Auditoria de segurança — MakerLab
 
 Data: 16/12/2026. Revisão manual de todo o repositório (banco, frontend, cabeçalhos, autenticação, backup), sem agentes automáticos. Cada achado foi confirmado com teste local; nada foi testado contra o Supabase ou o site de produção.
 
