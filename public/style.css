@@ -310,8 +310,6 @@ td.neg { color: var(--err); font-weight: 600; }
 .resumo .kv.total { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
 .resumo .kv.total b { color: var(--err); }
 .resumo h4 { margin: 14px 0 6px; }
-.decidir { margin: 0; padding-left: 1.1em; }
-.decidir li { margin: 3px 0; }
 .calc-real { opacity: .85; margin-top: -2px; }
 .resumo-real { margin: 0 0 4px; }
 .seg .pill { color: var(--txt); }
@@ -355,3 +353,17 @@ th.ord button { all: unset; cursor: pointer; text-transform: inherit; letter-spa
 .ajuste label { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-weight: 400; }
 .ajuste input[type=range] { width: 100%; accent-color: var(--acc2, var(--blue)); margin: 4px 0 2px; padding: 0; }
 .aj-esc { display: flex; justify-content: space-between; gap: 6px; color: var(--muted); }
+.decidir-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.decidir-top h4 { margin: 0; }
+.veredito { font-size: .78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+.veredito.ok, .v-ok .v-ic { background: var(--ok-soft); color: var(--ok); }
+.veredito.warn, .v-warn .v-ic { background: var(--warn-soft); color: var(--warn); }
+.veredito.err, .v-err .v-ic { background: var(--err-soft); color: var(--err); }
+.v-info .v-ic { background: var(--line); color: var(--muted); }
+.decidir { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.decidir li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; border-left: 3px solid transparent; }
+.decidir li.v-ok { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok-soft) 55%, transparent); }
+.decidir li.v-warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn-soft) 70%, transparent); }
+.decidir li.v-err { border-left-color: var(--err); background: color-mix(in srgb, var(--err-soft) 70%, transparent); }
+.v-ic { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .8rem; }
+.v-dica { display: block; color: var(--muted); margin-top: 2px; }

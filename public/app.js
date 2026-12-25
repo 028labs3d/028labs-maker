@@ -839,13 +839,29 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
     <div class="kv"><span>Valor líquido após taxas (paga a produção e o lucro)</span><b>${fmtR(fb.preco - taxas)}</b></div>
     ${r.freteCliente > 0 ? `<div class="kv"><span>Total cobrado do cliente (frete de ${fmtR(r.freteCliente)} não é lucro)</span><b>${fmtR(r.totalCliente)}</b></div>` : ''}
     </div>
-    <div class="resumo"><h4>Para decidir</h4><ul class="decidir small">
-      <li class="${baixo ? 'neg' : ok ? 'pos' : ''}">Margem de <b>${fmtP(fb.margemReal)}</b> ${ok ? 'atinge a' : 'abaixo da'} meta de ${fmtP(meta.percMargem)}${baixo ? `, e abaixo da mínima de ${fmtP(meta.percMargemMinima)}` : ''}.</li>
-      ${horas > 0 ? `<li>Lucro por hora de impressão: <b>${fmtR(fb.lucro / horas)}</b> (${fmtH(horas)} de máquina).</li>` : ''}
-      <li>Equilíbrio: abaixo de <b>${fmtR(hi)}</b>${q > 1 ? ` (${fmtR(hi / q)} por peça)` : ''} você paga para vender.</li>
-      <li>Piso de segurança (margem mínima de ${fmtP(meta.percMargemMinima)}): <b>${fmtR(pricing.precoMinimo)}</b>.</li>
-      ${porReal > 0 ? `<li>Cada R$ 1,00 de desconto tira <b>${fmtR(porReal)}</b> do seu lucro.</li>` : ''}</ul>
+    ${paraDecidir(fb, pricing, meta, hi, horas, porReal, q)}
     <p class="small muted">Preço de vitrine é o calculado arredondado para terminar em ,90 (por peça nas vendas diretas, por anúncio no marketplace), sem nunca ficar abaixo do piso. É o valor que você anuncia; lucro e taxas acima já usam ele.</p></div></div>`;
+}
+// Validações do preço atual: verde = ok, âmbar = atenção, vermelho = problema; cada uma com a leitura e o que fazer.
+function paraDecidir(fb, pricing, meta, hi, horas, porReal, q) {
+  // preço que atinge a margem-alvo (busca binária no mesmo breakdown usado no lucro)
+  const precoPara = alvo => { let lo = 0, up = Math.max(fb.preco, 1) * 4; for (let i = 0; i < 50; i++) { const m = (lo + up) / 2; if (pricing.breakdown(m).margemReal < alvo) lo = m; else up = m; } return up; };
+  const pp = v => q > 1 ? ` (${fmtR(v / q)} por peça)` : '', margem = fb.margemReal, piso = pricing.precoMinimo, folgaPiso = fb.preco - piso, folgaEq = fb.preco - hi;
+  const itens = [];
+  if (margem + 1e-9 >= meta.percMargem) itens.push(['ok', `Margem de <b>${fmtP(margem)}</b> atinge a meta de ${fmtP(meta.percMargem)}.`, 'Preço saudável: dá para manter ou testar um pouco acima.']);
+  else if (margem + 1e-9 >= meta.percMargemMinima) { const alvo = precoPara(meta.percMargem); itens.push(['warn', `Margem de <b>${fmtP(margem)}</b> está abaixo da meta de ${fmtP(meta.percMargem)}.`, `Para chegar na meta, cobre <b>${fmtR(alvo)}</b>${pp(alvo)}, ou aceite a margem menor se o objetivo for volume.`]); }
+  else { const alvo = precoPara(meta.percMargemMinima); itens.push(['err', `Margem de <b>${fmtP(margem)}</b> está abaixo da mínima de ${fmtP(meta.percMargemMinima)}.`, `Suba para pelo menos <b>${fmtR(alvo)}</b>${pp(alvo)} ou reduza custos (material, tempo, embalagem).`]); }
+  if (folgaPiso >= -0.005) itens.push(['ok', `<b>${fmtR(folgaPiso)}</b> acima do piso de segurança (${fmtR(piso)}).`, folgaPiso > 0.005 ? `Desconto máximo sem passar da margem mínima: <b>${fmtR(folgaPiso)}</b>${pp(folgaPiso)}.` : 'Sem espaço para desconto: qualquer abatimento fica abaixo da margem mínima.']);
+  else itens.push(['err', `<b>${fmtR(-folgaPiso)}</b> abaixo do piso de segurança (${fmtR(piso)}).`, 'Não dê desconto; reveja o preço antes de fechar.']);
+  if (folgaEq > 0) itens.push([folgaEq / fb.preco < 0.15 ? 'warn' : 'ok', `Prejuízo só abaixo de <b>${fmtR(hi)}</b>${pp(hi)}: folga de ${fmtP(folgaEq / fb.preco)} no preço atual.`, folgaEq / fb.preco < 0.15 ? 'Folga curta: um imprevisto (falha, frete, devolução) já come o lucro.' : 'Boa proteção contra imprevistos.']);
+  else itens.push(['err', `Neste preço você <b>paga para vender</b> (equilíbrio em ${fmtR(hi)}).`, 'Suba o preço ou não aceite o pedido.']);
+  if (horas > 0) itens.push(['info', `Lucro por hora de impressão: <b>${fmtR(fb.lucro / horas)}</b> (${fmtH(horas)} de máquina).`, 'Compare entre peças: as de maior lucro por hora merecem prioridade na fila da impressora.']);
+  if (porReal > 0) itens.push(['info', `Cada R$ 1,00 de desconto tira <b>${fmtR(porReal)}</b> do seu lucro.`, '']);
+  const ruim = itens.some(x => x[0] === 'err'), atencao = itens.some(x => x[0] === 'warn');
+  const veredito = ruim ? ['err', 'Preço arriscado'] : atencao ? ['warn', 'Preço apertado'] : ['ok', 'Preço saudável'];
+  const ic = { ok: '✓', warn: '!', err: '✕', info: 'i' };
+  return `<div class="resumo decidir-box"><div class="decidir-top"><h4>Para decidir</h4><span class="veredito ${veredito[0]}">${ic[veredito[0]]} ${veredito[1]}</span></div>
+    <ul class="decidir">${itens.map(([t, txt, dica]) => `<li class="v-${t}"><span class="v-ic" aria-hidden="true">${ic[t]}</span><div>${txt}${dica ? `<span class="small v-dica">${dica}</span>` : ''}</div></li>`).join('')}</ul>`;
 }
 function resultado() {
   const d = S.draft, r = calcular(d), c = cfg();
