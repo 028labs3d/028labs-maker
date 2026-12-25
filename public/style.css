@@ -327,7 +327,7 @@ td.neg { color: var(--err); font-weight: 600; }
   background: color-mix(in srgb, var(--acc2) 12%, transparent); border: 1px solid color-mix(in srgb, var(--acc2) 45%, transparent); }
 .canal-tile.sel .ic { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--acc), var(--acc2)); }
 .canal-tile .tx { display: grid; min-width: 0; }
-.canal-tile .tx b { color: var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.canal-tile .tx b { color: var(--head); line-height: 1.25; }
 .canal-tile .tx .small { color: var(--muted); }
 .resumo-card { --acc: #833ab4; --acc2: #e1306c; position: relative; }
 .resumo-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--acc), var(--acc2)); }
@@ -343,4 +343,4 @@ td.neg { color: var(--err); font-weight: 600; }
 .resumo-card .seg .pill.on b, .resumo-card .seg .pill:has(input:checked) b { color: #fff; }
 .resumo-card .resumo-real { color: var(--muted); }
 #calc-result .row .btn[data-action=salvar-calc]:not(:disabled) { background: linear-gradient(100deg, var(--acc, var(--blue)), var(--acc2, var(--blue))); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); border: 0; }
-.canal-tile .tx .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.canal-tile .ic .duo { display: flex; gap: 1px; } .canal-tile .ic .duo svg { width: 15px; height: 15px; }

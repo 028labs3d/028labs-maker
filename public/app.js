@@ -2,6 +2,7 @@
 import { sb, configured, esc, msgErro, toast } from './sb.js';
 import * as E from './engine.js';
 import * as N from './negocio.js';
+import { MARCAS } from './marcas.js';
 const { fmtR, fmtP } = E;
 
 const S = { hist: { busca: '', status: '', ordem: 'recentes' }, user: null, profile: null, settings: {}, materials: [], printers: [], calcs: [], draft: null, editId: null, editRow: null, admin: null, route: 'visao' };
@@ -26,11 +27,12 @@ const acento = ch => { const t = `${ch?.id || ''} ${ch?.nome || ''}`;
   return /mercado\s*livre|mercadolivre/i.test(t) ? ['#ffe600', '#3483fa'] : /shopee/i.test(t) ? ['#ee4d2d', '#ff7337'] : /tiktok/i.test(t) ? ['#25f4ee', '#fe2c55'] : ['#475569', '#1c1b19']; };
 const iconeCanal = ch => { const t = `${ch?.id || ''} ${ch?.nome || ''}`; return /mercado\s*livre|mercadolivre/i.test(t) ? 'ml' : /shopee/i.test(t) ? 'shopee' : /tiktok/i.test(t) ? 'tiktok' : 'loja'; };
 const svg = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const logo = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICONES = {
-  direta: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
-  shopee: svg('<path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/>'),
+  direta: `<span class="duo">${logo(MARCAS.instagram)}${logo(MARCAS.whatsapp)}</span>`,
+  shopee: logo(MARCAS.shopee),
   ml: svg('<path d="M3 12c3-4 6-5 9-2 3-3 6-2 9 2"/><path d="m7 13 3 3m0-4 3 3m0-4 2 2"/>'),
-  tiktok: svg('<path d="M14 4v10.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 4c.5 2.5 2.5 4 5 4"/>'),
+  tiktok: logo(MARCAS.tiktok),
   loja: svg('<path d="M4 9h16l-1-4H5L4 9Z"/><path d="M5 9v10h14V9M9 19v-5h6v5"/>'),
 };
 const textoSobre = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 150 ? '#2d3277' : '#ffffff'; };
@@ -782,9 +784,9 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom) {
   const ok = fb.margemReal + 1e-9 >= meta.percMargem, baixo = fb.margemReal < meta.percMargemMinima - 1e-9;
   const pill = (id, rot) => `<label class="pill${d.categoriaVenda === id ? ' on' : ''}"><input type="radio" name="categoriaVenda" value="${id}"${d.categoriaVenda === id ? ' checked' : ''}>${rot} <b>${fmtR(cat[id].unit)}</b></label>`;
   // Quadros de canal em cima (o escolhido com borda em degradê) e um cartão neutro com o preço; a cor do canal fica nos detalhes.
-  const id = mk && ch ? ch.id : 'direta', todos = [{ id: 'direta', nome: 'Venda direta', sub: `${fmtR(cat.social.unit)}/peça · redes sociais`, ac: ACENTO_DIRETA, ic: 'direta' },
+  const id = mk && ch ? ch.id : 'direta', todos = [{ id: 'direta', nome: 'Venda direta', sub: `${fmtR(cat.social.unit)} /peça`, ac: ACENTO_DIRETA, ic: 'direta' },
     ...canaisEcom.map(x => { const e = x.id === id ? ec : calcular({ ...d, categoriaVenda: 'ecommerce', canalVendaId: x.id }).categorias.ecommerce;
-      return { id: x.id, nome: x.nome, sub: `${fmtR(e.precoAnuncio)}/anúncio${e.kit > 1 ? ` (kit de ${e.kit})` : ''}`, ac: acento(x), ic: iconeCanal(x) }; })];
+      return { id: x.id, nome: x.nome, sub: `${fmtR(e.precoAnuncio)} /anúncio${e.kit > 1 ? ` (kit de ${e.kit})` : ''}`, ac: acento(x), ic: iconeCanal(x) }; })];
   const anim = S.deckAnim === id ? ' entra' : ''; S.deckAnim = null;
   const frente = todos.find(x => x.id === id) || todos[0];
   return `<div id="det-preco" class="mt">
