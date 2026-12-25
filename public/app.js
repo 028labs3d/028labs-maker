@@ -772,7 +772,7 @@ function tabelaComparacao(d, ec, lista) {
     ${degraus.length ? `<div class="alert warn"><b>Degraus de faixa</b><ul>${degraus.map(x => `<li>${esc(x.ch.nome)}: vendendo a <b>${fmtR(x.deg.preco)}</b> por anúncio você lucra <b>${fmtR(x.deg.ganho)}</b> a mais${q > 1 ? ' no pedido' : ''}, porque fica abaixo da faixa seguinte.</li>`).join('')}</ul></div>` : ''}`;
 }
 // Resumo didático do preço escolhido + leituras para decidir (lucro por hora, equilíbrio, piso, efeito do desconto)
-function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom) {
+function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas = '') {
   const fb = r.final, q = r.qtd || 1, mk = r.categoria === 'ecommerce', ch = mk ? ec.canal : null;
   const ex = mk ? extraCanal(ch) : 0, adsV = fb.preco * ex, taxas = fb.preco - fb.lucro - r.custoTotal;
   const pricing = r.categorias[r.categoria].pricing, meta = mk ? E.cfgMarketplace(c) : c;
@@ -807,6 +807,8 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom) {
       <p class="small resumo-real">Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça${kitS(cat[r.categoria])}</p>`}
     <div class="resumo-tiles"><div><span class="small">Custo de produção</span><b>${fmtR(r.custoTotal)}</b></div>
       <div><span class="small">Lucro líquido</span><b class="${fb.lucro < 0 ? 'neg' : 'pos'}">${fb.lucro < 0 ? '⚠ ' : ''}${fmtR(fb.lucro)}</b> <span class="small">(${fmtP(fb.margemReal)})</span></div></div>
+    <h4 class="det-h">Custo de produção</h4>${custoLinhas}
+    <h4 class="det-h">Taxas e despesas</h4>
     ${linha(`Comissão ${mk && ch ? esc(ch.nome) : ''}`, fb.comissaoPctV - adsV, mk ? fb.faixa.comissao - ex : null)}
     ${linha('Ads e afiliado', adsV, ex)}
     ${linha('Tarifa fixa', fb.taxaFixaV - envF)}
@@ -849,27 +851,21 @@ function resultado() {
     ? `<h3 class="mt">Produção</h3><p class="small">Rateio: ${fmtP(pl.participacaoTotal || 0)} de uma fornada${pl.fornadasCompletas > 0 ? ` (${pl.fornadasCompletas} completa(s) + ${pl.pecasResiduais} peça(s))` : ''} · material ${r.pesoTotal.toFixed(0)} g · tempo ${fmtH(r.tempoImpressaoTotal)}</p>`
     : `<h3 class="mt">Produção</h3>${pl.fornadas.map(f => `<div class="kv"><span>Fornada ${f.numero}${f.tipo === 'parcial' ? ' (parcial' + (f.estimado ? ', estimada' : '') + ')' : f.completada ? ' (completada)' : ''}</span><b>${f.unidades} peça(s) · ${f.peso.toFixed(0)} g · ${fmtH(f.tempo)}</b></div>`).join('')}
       ${pl.excedente > 0 ? `<p class="small muted">Produção real de ${pl.producaoTotal} peças; o custo das ${pl.excedente} extras fica no estoque.</p>` : ''}`;
+  // custo de produção mostrado dentro do cartão do preço (uma linha por item, só os que têm valor)
+  const custoLinhas = [['Filamento', r.custoMaterial], [`Perdas de material (${fmtP(c.percPerdas)})`, r.perdaMaterial], ['Energia', r.custoEnergia], ['Depreciação da impressora', r.custoDepreciacao],
+    ['Manutenção', r.custoManutencao], ['Mão de obra', r.maoObraTotal], ['Reserva para falhas', r.custoRisco], ['Embalagens e adicionais', r.custoExtrasItens], ['Custos indiretos', r.custosIndiretos]]
+    .filter(([, v]) => v > 0.005).map(([rot, v]) => `<div class="kv"><span>${rot}</span><b>${fmtR(v)}</b></div>`).join('')
+    + `<div class="kv sub"><span>Custo de produção${r.qtd > 1 ? ` · ${fmtR(r.custoTotal / r.qtd)} por peça` : ''}</span><b>${fmtR(r.custoTotal)}</b></div>`;
   return `${avisos.join('')}
-    <h3>Custo de produção</h3>
-    <div class="kv"><span>Filamento</span><b>${fmtR(r.custoMaterial)}</b></div>
-    <div class="kv"><span>Perdas de material (${fmtP(c.percPerdas)})</span><b>${fmtR(r.perdaMaterial)}</b></div>
-    <div class="kv"><span>Energia</span><b>${fmtR(r.custoEnergia)}</b></div>
-    <div class="kv"><span>Depreciação da impressora</span><b>${fmtR(r.custoDepreciacao)}</b></div>
-    <div class="kv"><span>Manutenção</span><b>${fmtR(r.custoManutencao)}</b></div>
-    <div class="kv"><span>Mão de obra</span><b>${fmtR(r.maoObraTotal)}</b></div>
-    <div class="kv"><span>Reserva para falhas</span><b>${fmtR(r.custoRisco)}</b></div>
-    <div class="kv"><span>Embalagens e adicionais</span><b>${fmtR(r.custoExtrasItens)}</b></div>
-    <div class="kv"><span>Custos indiretos</span><b>${fmtR(r.custosIndiretos)}</b></div>
-    <div class="kv"><span>Custo total · por peça</span><b>${fmtR(r.custoTotal)} · ${fmtR(r.qtd ? r.custoTotal / r.qtd : 0)}</b></div>
-    ${producao}
-    <h3 class="mt">Preço de venda</h3>
+    <h3>Preço de venda</h3>
     ${r.atacadoAtivo ? alerta(`Desconto de atacado de ${fmtP(c.descAtacado)} aplicado nas vendas diretas.`, 'info') : ''}
     ${r.descontoComercial > 0 || r.freteCliente > 0 ? `<div class="kv"><span>Total ao cliente (com desconto/frete)</span><b>${fmtR(r.totalCliente)}</b></div>
       <div class="kv"><span>Lucro após desconto</span><b>${fmtR(r.final.lucro)}</b></div>` : ''}
     ${r.trava ? `<div class="alert info">🔒 Preço travado em <b>${fmtR(r.trava.total)}</b> (${NOME_CAT[r.trava.categoria]}) desde ${fmtData(r.trava.data + 'T00:00:00')}. Mudanças de custo não alteram o valor combinado; o lucro mostrado usa os custos atuais.
       <br><button type="button" class="btn link" data-action="destravar">Destravar e recalcular</button></div>` : ''}
     ${r.final.abaixoMinimo && !r.trava ? alerta('Com este desconto o preço fica abaixo do piso de segurança.') : ''}
-    ${resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom)}
+    ${resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas)}
+    ${producao}
     ${tabComp}
     <div class="row"><button type="button" class="btn" data-action="salvar-calc"${soma >= 1 ? ' disabled' : ''}>${S.editId ? 'Salvar alterações' : 'Salvar orçamento'}</button>
       <button type="button" class="btn ghost" data-action="whats">Copiar para WhatsApp</button>

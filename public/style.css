@@ -346,3 +346,6 @@ td.neg { color: var(--err); font-weight: 600; }
 .canal-tile .ic .duo { display: flex; gap: 1px; } .canal-tile .ic .duo svg { width: 15px; height: 15px; }
 .canal-tile.sel .ic.propria { background: color-mix(in srgb, var(--acc2) 12%, transparent); border-color: color-mix(in srgb, var(--acc2) 45%, transparent); }
 .seg button.pill { border: 0; font: inherit; font-size: .8rem; background: transparent; }
+.det-h { margin: 14px 0 2px; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.resumo .kv.sub b { color: var(--head); }
+.resumo .kv.sub span { font-weight: 600; }
