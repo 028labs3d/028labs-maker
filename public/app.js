@@ -37,9 +37,11 @@ const ICONES = {
 };
 const textoSobre = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 150 ? '#2d3277' : '#ffffff'; };
 // CSP bloqueia style="" no HTML: as cores vão em data-cor e são aplicadas pelo JS (CSSOM é permitido).
-const pintar = () => (document.querySelectorAll('[data-h]').forEach(e => { e.style.height = Math.min(100, Math.max(0, +e.dataset.h || 0)) + '%'; }),
-  document.querySelectorAll('[data-acc]').forEach(e => { const [a, b] = e.dataset.acc.split(' '); if (HEX.test(a) && HEX.test(b)) { e.style.setProperty('--acc', a); e.style.setProperty('--acc2', b);
-    if (e.classList.contains('resumo-card')) { const r = e.closest('#calc-result'); r?.style.setProperty('--acc', a); r?.style.setProperty('--acc2', b); } } }),
+const pct = v => Math.min(100, Math.max(0, +v || 0)) + '%';
+const pintar = () => (document.querySelectorAll('[data-h]').forEach(e => { e.style.height = pct(e.dataset.h); }),
+  document.querySelectorAll('[data-w]').forEach(e => { e.style.width = pct(e.dataset.w); }),
+  document.querySelectorAll('[data-left]').forEach(e => { e.style.left = pct(e.dataset.left); }),
+  document.querySelectorAll('[data-acc]').forEach(e => { const [a, b] = e.dataset.acc.split(' '); if (HEX.test(a) && HEX.test(b)) { e.style.setProperty('--acc', a); e.style.setProperty('--acc2', b); } }), // cor do canal só no ícone; destaque da interface é o azul primário
   document.querySelectorAll('[data-cor]').forEach(e => { if (HEX.test(e.dataset.cor)) { e.style.setProperty('--cor', e.dataset.cor); e.style.setProperty('--txt', textoSobre(e.dataset.cor)); e.style.setProperty('--cor2', textoSobre(e.dataset.cor) !== '#ffffff' ? '#ffffff' : parseInt(e.dataset.cor.slice(1), 16) < 0x202020 ? '#5a5a5a' : '#000000'); } }));
 // Tabelas viram cartões no celular: cada célula recebe o título da sua coluna.
 const rotular = root => root.querySelectorAll('table').forEach(t => { const h = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { td.dataset.label = h[i] || ''; })); });
@@ -474,7 +476,7 @@ const views = {
     const optExt = id => `<option value="">Selecione…</option>` + extras().map(x => `<option value="${esc(x.id)}"${x.id === id ? ' selected' : ''}>${esc(x.nome)} (${fmtR(x.valor)}${x.tipoCobranca === 'fixo' ? ' fixo' : ' / un.'})</option>`).join('');
     return `
     <div class="main-head"><h1>${S.editId ? 'Orçamento nº ' + codigo(S.editId) : 'Novo orçamento'}</h1>
-      <div class="row">${S.editId ? `<button class="btn ghost sm" data-action="duplicar" data-id="${esc(S.editId)}">Duplicar</button>` : ''}<button class="btn ghost sm" data-action="novo">Novo orçamento</button></div></div>
+      <div class="row">${S.editId ? `<button class="btn ghost sm" data-action="duplicar" data-id="${esc(S.editId)}">Duplicar</button>` : ''}<button class="btn sm" data-action="novo">+ Novo orçamento</button></div></div>
     ${S.materials.length ? '' : `<div class="alert warn">Cadastre um filamento em <a href="#/materiais">Materiais</a> ou comece com exemplos editáveis. ${botaoExemplos()}</div>`}
     <form id="calc-form" class="calc-grid" novalidate>
       <div>
@@ -483,16 +485,16 @@ const views = {
             <div><label for="c-nome">Produto</label><input id="c-nome" name="nome" maxlength="120" value="${esc(d.nome)}" placeholder="Ex.: Vaso geométrico M"></div>
             <div><label for="c-qtd">Quantidade de peças</label><input id="c-qtd" name="quantidade" type="number" min="1" step="1" value="${d.quantidade}" inputmode="numeric"></div>
           </div>
-          ${secao('cliente', 'Cliente, status e observações', `<div class="grid g2">
-            <div><label for="c-cli">Cliente <span class="hint">Opcional.</span></label><input id="c-cli" name="cliente" maxlength="120" value="${esc(d.cliente)}" autocomplete="off"></div>
+          <div class="grid g2 mt">
+            <div><label for="c-cli">Cliente</label><input id="c-cli" name="cliente" maxlength="120" value="${esc(d.cliente)}" autocomplete="off" placeholder="Opcional"></div>
             <div><label for="c-data">Data</label><input id="c-data" name="data" type="date" value="${esc(d.data)}"></div>
-            <div><label for="c-status">Status <span class="hint">Ao aprovar, o preço fica travado.</span></label><select id="c-status" name="status">${STATUS.map(x => `<option${x === d.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+            <div><label for="c-status">Status</label><select id="c-status" name="status">${STATUS.map(x => `<option${x === d.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
           </div>
-          <div class="field mt"><label for="c-obs">Observações <span class="hint">Aparecem no PDF para o cliente.</span></label><textarea id="c-obs" name="observacoes" maxlength="1000" rows="2">${esc(d.observacoes)}</textarea></div>`, 'sub-sec mt')}</div>
-        <div class="card"><h3>Material</h3><p class="small muted">${d.usaLote ? 'Peso de <b>uma fornada cheia</b>, como o fatiador mostra.' : 'Peso total gasto no pedido inteiro, como o fatiador mostra (não multiplique pela quantidade).'} Filamentos agrupados por tipo.</p>
+          <div class="field mt"><label for="c-obs">Observações</label><textarea id="c-obs" name="observacoes" maxlength="1000" rows="1" class="auto-alt" placeholder="Aparecem no PDF do cliente">${esc(d.observacoes)}</textarea></div></div>
+        <div class="card"><div class="card-head"><h3>Material</h3><span class="badge neutro" id="mat-total">Total: ${fmtG(totalG(d))}</span></div><p class="small muted">${d.usaLote ? 'Peso de uma fornada cheia (igual ao fatiador).' : 'Peso total do pedido (igual ao fatiador).'}</p>
           ${d.materiaisItens.map(it => `<div class="line-item">
             <select name="mat-${esc(it.lineId)}" aria-label="Filamento">${optMat(it.materialId)}</select>
-            <input name="peso-${esc(it.lineId)}" type="number" min="0" step="0.1" value="${it.peso || ''}" placeholder="gramas" aria-label="Peso em gramas" inputmode="decimal">
+            <span class="com-unid"><input name="peso-${esc(it.lineId)}" type="number" min="0" step="0.01" value="${it.peso || ''}" placeholder="0,00" aria-label="Peso em gramas" inputmode="decimal"><span class="unid" aria-hidden="true">g</span></span>
             <button type="button" class="btn ghost sm" data-action="rm-mat" data-id="${esc(it.lineId)}" aria-label="Remover filamento">✕</button></div>`).join('')}
           <button type="button" class="btn ghost sm" data-action="add-mat">+ Filamento</button></div>
         <div class="card"><h3>Impressão</h3>
@@ -781,6 +783,16 @@ function tabelaComparacao(d, ec, lista) {
     ${degraus.length ? `<div class="alert warn"><b>Degraus de faixa</b><ul>${degraus.map(x => `<li>${esc(x.ch.nome)}: vendendo a <b>${fmtR(x.deg.preco)}</b> por anúncio você lucra <b>${fmtR(x.deg.ganho)}</b> a mais${q > 1 ? ' no pedido' : ''}, porque fica abaixo da faixa seguinte.</li>`).join('')}</ul></div>` : ''}`;
 }
 // Resumo didático do preço escolhido + leituras para decidir (lucro por hora, equilíbrio, piso, efeito do desconto)
+// Composição do preço: produção + taxas + lucro = preço (mesmos valores do detalhamento abaixo)
+function composicao(custo, taxas, fb) {
+  const p = fb.preco > 0 ? fb.preco : 1, w = v => (Math.max(0, v) / p * 100).toFixed(1);
+  return `<div class="compo" aria-label="Composição do preço">
+    <div class="resumo-tiles t3"><div><span class="small"><i class="dot c-prod"></i>Produção</span><b>${fmtR(custo)}</b></div>
+      <div><span class="small"><i class="dot c-tax"></i>Taxas</span><b>${fmtR(taxas)}</b></div>
+      <div><span class="small"><i class="dot c-luc"></i>Lucro líquido</span><b class="${fb.lucro < 0 ? 'neg' : 'pos'}">${fb.lucro < 0 ? '⚠ ' : ''}${fmtR(fb.lucro)}</b> <span class="small">(${fmtP(fb.margemReal)})</span></div></div>
+    ${fb.lucro >= 0 ? `<div class="compo-bar" aria-hidden="true"><span class="c-prod" data-w="${w(custo)}"></span><span class="c-tax" data-w="${w(taxas)}"></span><span class="c-luc" data-w="${w(fb.lucro)}"></span></div>` : ''}
+    <p class="small muted compo-eq">${fmtR(custo)} + ${fmtR(taxas)} ${fb.lucro < 0 ? '−' : '+'} ${fmtR(Math.abs(fb.lucro))} = <b>${fmtR(fb.preco)}</b> (preço final)</p></div>`;
+}
 // Controle deslizante do preço: do mínimo (margem mínima) até 200% do sugerido, por peça ou por anúncio.
 function ajusteHtml(r, mk) {
   const k = mk ? 'ecommerce' : 'social', c = r.categorias[k], lim = c.lim;
@@ -790,10 +802,13 @@ function ajusteHtml(r, mk) {
   if (!vals.some(v => Math.abs(v - lim.base) < 0.005)) { vals.push(Math.round(lim.base * 100) / 100); vals.sort((a, b) => a - b); }
   const u = mk ? c.precoAnuncio / (lim.kit || 1) : r.categoria === 'minima' ? r.categorias.minima.unit : c.unit;
   const i = vals.reduce((m, v, j) => Math.abs(v - u) < Math.abs(vals[m] - u) ? j : m, 0), kit = mk ? lim.kit || 1 : c.kitSocial || 1;
-  return `<div class="ajuste"><label for="c-ajuste" class="small">Ajustar preço por peça: <b id="aj-val">${fmtR(vals[i])}${kit > 1 ? ` · kit de ${kit}: ${fmtR(vals[i] * kit)}` : ''}</b> <span class="muted" id="aj-luc">lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})</span>
-      ${c.ajustado ? `<button type="button" class="btn link" data-action="aj-reset">voltar ao sugerido (${fmtR(lim.base)})</button>` : ''}</label>
+  const pos = v => { const j = vals.findIndex(x => x >= v - 0.005); return ((j < 0 ? vals.length - 1 : j) / Math.max(1, vals.length - 1) * 100).toFixed(1); };
+  return `<div class="ajuste"><label for="c-ajuste" class="small">Preço atual por peça: <b id="aj-val">${fmtR(vals[i])}${kit > 1 ? ` · kit de ${kit}: ${fmtR(vals[i] * kit)}` : ''}</b> <span class="muted" id="aj-luc">lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})</span>
+      ${c.ajustado ? `<button type="button" class="btn link" data-action="aj-reset">Voltar ao sugerido (${fmtR(lim.base)})</button>` : ''}</label>
+    <div class="aj-trilho"><span class="aj-marca sug" data-left="${pos(lim.base)}"><span>Sugerido ${fmtR(lim.base)}</span></span>
     <input type="range" id="c-ajuste" data-cat="${k}" data-kit="${kit}" data-vals="${vals.join(' ')}" min="0" max="${vals.length - 1}" step="1" value="${i}" aria-valuetext="${fmtR(vals[i])}" aria-describedby="aj-esc">
-    <div class="aj-esc small" id="aj-esc"><span>${fmtR(lim.min)} (−10%) · mínimo ${fmtR(lim.piso)}</span><span>sugerido ${fmtR(lim.base)}</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
+    <span class="aj-marca min" data-left="${pos(lim.piso)}"><span>Mínimo ${fmtR(lim.piso)}</span></span></div>
+    <div class="aj-esc small" id="aj-esc"><span>${fmtR(lim.min)} (−10%)</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
 }
 function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas = '') {
   const fb = r.final, q = r.qtd || 1, mk = r.categoria === 'ecommerce', ch = mk ? ec.canal : null;
@@ -810,28 +825,28 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
   const id = mk && ch ? ch.id : 'direta', todos = [{ id: 'direta', nome: 'Venda direta', sub: `${fmtR(cat.social.unit)} /peça`, ac: ACENTO_DIRETA, ic: 'direta' },
     ...canaisEcom.map(x => { const e = x.id === id ? ec : calcular({ ...d, categoriaVenda: 'ecommerce', canalVendaId: x.id }).categorias.ecommerce;
       return { id: x.id, nome: x.nome, sub: `${fmtR(e.precoAnuncio)} /anúncio${e.kit > 1 ? ` (kit de ${e.kit})` : ''}`, ac: acento(x), ic: iconeCanal(x), preco: e.precoAnuncio }; })];
+  const modalidade = m => esc(m.nome.replace(/^mercado\s*livre\s*[-—]?\s*/i, '') || m.nome);
   // Mercado Livre Clássico e Premium viram um quadro só; a modalidade escolhe-se dentro do cartão
   const mls = todos.filter(x => x.ic === 'ml'), mlSel = mls.find(x => x.id === id) || mls[0];
   const quadros = todos.filter(x => x.ic !== 'ml' || x === mlSel).map(x => x.ic === 'ml' && mls.length > 1
-    ? { ...x, nome: 'Mercado Livre', sub: mls.map(m => fmtR(m.preco)).join(' · ') + ' /anúncio' } : x);
+    ? { ...x, nome: 'Mercado Livre', sub: mls.map(m => `${modalidade(m)} ${fmtR(m.preco)}`).join(' · ') } : x);
   const anim = S.deckAnim === id || (mlSel && S.deckAnim === mlSel.id && mls.some(m => m.id === id)) ? ' entra' : ''; S.deckAnim = null;
   const frente = todos.find(x => x.id === id) || todos[0], selQ = frente.ic === 'ml' ? mlSel.id : frente.id;
-  const modalidade = m => esc(m.nome.replace(/^mercado\s*livre\s*[-—]?\s*/i, '') || m.nome);
   return `<div id="det-preco" class="mt">
     <div class="canais-sel" role="group" aria-label="Canal de venda">${quadros.map(x => `<button type="button" class="canal-tile${x.id === selQ ? ' sel' : ''}" data-action="deck" data-canal="${esc(x.id)}" data-acc="${x.ac.join(' ')}" aria-pressed="${x.id === selQ}">
       <span class="ic${x.ic === 'ml' ? ' propria' : ''}">${ICONES[x.ic]}</span><span class="tx"><b>${esc(x.nome)}</b><span class="small">${x.sub}</span></span></button>`).join('')}</div>
-    <div class="resumo resumo-card${anim}" data-canal="${esc(frente.id)}" data-acc="${frente.ac.join(' ')}"${mk ? ` data-anuncio="${ec.precoAnuncio}"` : ''}>
+    <div class="resumo resumo-card${anim}" data-canal="${esc(frente.id)}"${mk ? ` data-anuncio="${ec.precoAnuncio}"` : ''}>
     <input type="hidden" name="canalVendaId" value="${esc(mk && ch ? ch.id : d.canalVendaId)}">${mk ? '<input type="hidden" name="categoriaVenda" value="ecommerce">' : ''}
-    <div class="resumo-top"><span class="small resumo-rot">Preço de vitrine · ${mk && ch ? esc(ch.nome) : NOME_CAT[r.categoria]}</span><span class="badge">${mk ? esc(E.descreverFaixa(fb.faixa)) : 'sem comissão'}</span></div>
+    <div class="resumo-top"><span class="simulando">Simulando: <b>${mk && ch ? esc(ch.nome) : `Venda direta · ${r.categoria === 'minima' ? 'negociação' : 'preço cheio'}`}</b></span><span class="badge">${mk ? esc(E.descreverFaixa(fb.faixa)) : 'sem comissão'}</span></div>
+    <span class="small resumo-rot">Preço de vitrine</span>
     <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>
     ${real > 0 ? `<p class="small calc-real resumo-real">Preço calculado: <b>${fmtR(real)}</b>. ${r.trava ? 'O preço está travado no valor combinado.' : r.descontoComercial > 0 ? `Com o desconto de ${fmtR(r.descontoComercial)}.` : Math.abs(fb.preco - real) < 0.005 ? '' : `O arredondamento para a vitrine ${fb.preco > real ? 'soma' : 'tira'} <b>${fmtR(Math.abs(fb.preco - real))}</b> ${fb.preco > real ? 'ao' : 'do'} seu preço.`}</p>` : ''}
     ${ajusteHtml(r, mk)}
     ${frente.ic === 'ml' && mls.length > 1 ? `<div class="seg" role="group" aria-label="Modalidade do anúncio">${mls.map(m => `<button type="button" class="pill${m.id === id ? ' on' : ''}" data-action="deck" data-canal="${esc(m.id)}" aria-pressed="${m.id === id}">${modalidade(m)} <b>${fmtR(m.preco)}</b></button>`).join('')}</div>` : ''}
     ${mk ? '' : `<div class="seg">${pill('social', 'Preço cheio')}${pill('minima', 'Negociação')}</div>
       <p class="small resumo-real">Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça${kitS(cat[r.categoria])}</p>`}
-    <div class="resumo-tiles"><div><span class="small">Custo de produção</span><b>${fmtR(r.custoTotal)}</b></div>
-      <div><span class="small">Lucro líquido</span><b class="${fb.lucro < 0 ? 'neg' : 'pos'}">${fb.lucro < 0 ? '⚠ ' : ''}${fmtR(fb.lucro)}</b> <span class="small">(${fmtP(fb.margemReal)})</span></div></div>
-    <details class="det-custos"${S.detAberto ? ' open' : ''}><summary><span>Ver custos e taxas</span><span class="small muted">produção ${fmtR(r.custoTotal)} · taxas ${fmtR(taxas)}</span></summary>
+    ${composicao(r.custoTotal, taxas, fb)}
+    <details class="det-custos"${S.detAberto ? ' open' : ''}><summary><span>Ver custos e taxas</span></summary>
     <h4 class="det-h">Custo de produção</h4>${custoLinhas}
     <h4 class="det-h">Taxas e despesas</h4>
     ${linha(`Comissão ${mk && ch ? esc(ch.nome) : ''}`, fb.comissaoPctV - adsV, mk ? fb.faixa.comissao - ex : null)}
@@ -970,9 +985,12 @@ function render() {
   pintar(); rotular(view); window.makerTema?.();
   if (S.route === 'calc') guardarRascunho();
 }
+const totalG = d => (d.materiaisItens || []).reduce((t, it) => t + (num(it.peso) || 0), 0);
+const fmtG = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' g';
 function renderResultado() {
   const el = document.getElementById('calc-result'); if (!el) return;
   el.innerHTML = resultado(); pintar();
+  const t = document.getElementById('mat-total'); if (t) t.textContent = 'Total: ' + fmtG(totalG(S.draft));
 }
 
 async function carregar() {
@@ -1351,7 +1369,10 @@ view.addEventListener('change', e => {
   const f = e.target.matches('[data-backup]') && e.target.files[0]; if (!f) return;
   acao(null, () => importarBackup(f)).finally(() => { e.target.value = ''; });
 });
+const autoAlt = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };
+view.addEventListener('focusin', e => { if (e.target.classList?.contains('auto-alt')) autoAlt(e.target); });
 view.addEventListener('input', e => {
+  if (e.target.classList?.contains('auto-alt')) autoAlt(e.target);
   if (e.target.id === 'c-ajuste') { // prévia leve enquanto arrasta (o resto atualiza ao soltar)
     const r = calcular(draftAjuste(e.target)), set = (sel, t) => { const x = document.querySelector(sel); if (x) x.textContent = t; };
     const v = valAjuste(e.target), k = num(e.target.dataset.kit); e.target.setAttribute('aria-valuetext', fmtR(v));

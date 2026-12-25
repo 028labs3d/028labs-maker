@@ -225,6 +225,11 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.goto(base + '/app.html#/calc'); await page.click('[data-action=novo]');
   check(await page.locator('select[name^=mat-] optgroup[label=PETG]').count() === 1, 'P2: filamentos agrupados por tipo');
   await page.fill('#c-nome', 'P2'); await page.fill('[name^=peso-]', '120'); await page.fill('#c-h', '24'); await page.fill('#c-mo', '10');
+  await page.waitForTimeout(100);
+  check((await page.textContent('#mat-total')).replace(/\u00a0/g, ' ') === 'Total: 120,00 g' && await page.locator('.line-item .unid').first().textContent() === 'g', 'Material: unidade g no campo e total somado no cabeçalho');
+  check(await page.isVisible('#c-cli') && await page.isVisible('#c-data') && await page.getAttribute('#c-obs', 'rows') === '1', 'Pedido: cliente e data sempre visíveis, observações compactas');
+  const eq = (await page.textContent('.compo-eq')).replace(/\u00a0/g, ' ').match(/R\$ [\d.]+,\d\d/g).map(x => parseFloat(x.replace(/[R$ .]/g, '').replace(',', '.')));
+  check(Math.abs(eq[0] + eq[1] + eq[2] - eq[3]) < 0.02, `Composição: produção + taxas + lucro = preço (${eq.join(' / ')})`);
   const com24h = await page.textContent('#calc-result');
   await page.fill('#c-h', ''); await page.fill('#c-d', '1');
   check(await page.textContent('#calc-result') === com24h, 'P2: 1 dia dá o mesmo resultado que 24 horas');
@@ -234,7 +239,10 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(await acc('.canal-tile[data-canal=direta]') === '#833ab4 #e1306c' && await acc('.canal-tile[data-canal=canal-shopee]') === '#ee4d2d #ff7337', 'Canais nas cores oficiais em degradê (Instagram roxo→rosa, Shopee laranja)');
   await canal('canal-mercadolivre');
   check(await page.getAttribute('.resumo-card', 'data-canal') === 'canal-mercadolivre' && await page.locator('.resumo-card.entra').count() === 1 && await page.getAttribute('.canal-tile[data-canal=canal-mercadolivre]', 'aria-pressed') === 'true', 'Canais: clicar no quadro troca o cartão de preço (com animação) e marca o escolhido');
-  check(await acc('.resumo-card') === '#ffe600 #3483fa' && (await page.$eval('#calc-result', e => e.style.getPropertyValue('--acc2'))) === '#3483fa', 'Mercado Livre: amarelo → azul da marca no cartão e no botão de salvar');
+  const azul = await page.$eval('body', e => getComputedStyle(e).getPropertyValue('--blue').trim());
+  check(await acc('.canal-tile[data-canal^=canal-mercadolivre]') === '#ffe600 #3483fa' && (await acc('.resumo-card')).replace(/\s/g, '') === azul + azul && (await page.textContent('.simulando')).includes('Mercado Livre'), 'Mercado Livre: cor da marca só no ícone; cartão no azul primário e "Simulando: Mercado Livre"');
+  const tileML = await page.textContent('.canal-tile[data-canal^=canal-mercadolivre]');
+  check(/Clássico R\$ [\d,.]+ · Premium R\$/.test(tileML.replace(/\u00a0/g, ' ')), 'Mercado Livre: quadro rotula Clássico e Premium');
   await canal('direta');
   await page.fill('#c-kit', '4'); await page.fill('#c-kits', '3');
   const resK = await page.textContent('#calc-result');
@@ -243,7 +251,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const res12 = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
   check(res12.includes('Lucro líquido') && res12.includes('Total de taxas e despesas') && res12.includes('Para decidir') && res12.includes('Prejuízo só abaixo de') && /Preço (saudável|apertado|arriscado)/.test(res12) && /Preço calculado: R\$ [\d,.]+/.test(res12), 'Resumo do preço sempre visível: vitrine, calculado, taxas e leituras para decidir');
   await page.click('#det-preco .pill:has(input[value=minima])'); await page.waitForTimeout(100);
-  check(await page.isChecked('input[name=categoriaVenda][value=minima]') && (await page.textContent('.resumo-rot')).includes('Preço mínimo'), 'Venda direta: seletor troca para o preço de negociação no mesmo cartão');
+  check(await page.isChecked('input[name=categoriaVenda][value=minima]') && (await page.textContent('.simulando')).includes('negociação'), 'Venda direta: seletor troca para o preço de negociação no mesmo cartão');
   await page.click('#det-preco .pill:has(input[value=social])'); await page.waitForTimeout(100);
   await page.check('[name=usaLote]'); await page.waitForSelector('#c-cap');
   await page.fill('#c-qtd', '25'); await page.fill('#c-cap', '10');
