@@ -148,7 +148,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const resT = (await page.textContent('#calc-result')).replace(/\u00a0/g, ' ');
   check(resT.includes('Preço travado em R$ 71,60'), `[${vp.nome}] preço travado não muda quando o custo sobe`);
   await page.fill('#c-mo', '10');
-  const minT = (await page.textContent('.cat-social')).replace(/\u00a0/g, ' ');
+  const minT = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
   check(/Negocie entre R\$ [\d,.]+ e R\$ [\d,.]+ por peça/.test(minT), `[${vp.nome}] preço mínimo mostra a faixa de negociação`);
   // WhatsApp e PDF
   await page.click('#calc-result [data-action=whats]'); await page.waitForTimeout(200);
@@ -239,9 +239,9 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-mo', '12');
   const res12 = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
   check(res12.includes('Lucro líquido') && res12.includes('Total de taxas e despesas') && res12.includes('Para decidir') && res12.includes('Equilíbrio') && /Preço calculado: R\$ [\d,.]+/.test(res12), 'Resumo do preço sempre visível: vitrine, calculado, taxas e leituras para decidir');
-  await page.click('.cat-social .pill:has(input[value=minima])'); await page.waitForTimeout(100);
+  await page.click('#det-preco .pill:has(input[value=minima])'); await page.waitForTimeout(100);
   check(await page.isChecked('input[name=categoriaVenda][value=minima]') && (await page.textContent('.resumo-rot')).includes('Preço mínimo'), 'Venda direta: seletor troca para o preço de negociação no mesmo cartão');
-  await page.click('.cat-social .pill:has(input[value=social])'); await page.waitForTimeout(100);
+  await page.click('#det-preco .pill:has(input[value=social])'); await page.waitForTimeout(100);
   await page.check('[name=usaLote]'); await page.waitForSelector('#c-cap');
   await page.fill('#c-qtd', '25'); await page.fill('#c-cap', '10');
   const resF = await page.textContent('#calc-result');
