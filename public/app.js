@@ -430,14 +430,15 @@ function painelNegocio() {
       ${p.estoque ? `<div class="stat"><div class="v">${p.estoque}</div><div class="l">peças em estoque (${fmtR(p.custoEstoque)} de custo)</div></div>` : ''}
     </div>
     <h4>Faturamento por mês</h4>
+    ${p.meses.every(m => !m.faturamento) ? '<p class="bi-vazio muted">Sem vendas lançadas no período.</p>' : `<div class="bi-graf"><div class="bi-ref" aria-hidden="true"><span>${fmtR(max)}</span><span>${fmtR(max / 2)}</span></div>
     <div class="bi-bars" role="img" aria-label="Faturamento dos últimos 6 meses: ${p.meses.map(m => `${mesNome(m.mes)} ${fmtR(m.faturamento)}`).join(', ')}">
       ${p.meses.map(m => `<div class="bi-col" title="${mesNome(m.mes)}: faturamento ${fmtR(m.faturamento)} · lucro ${fmtR(m.lucro)} · ${m.n} venda(s)"><span class="small bi-val">${m.faturamento ? fmtR(m.faturamento) : ''}</span><div class="bi-track"><div class="bi-bar" data-h="${(m.faturamento / max * 100).toFixed(1)}"></div></div><span class="small">${mesNome(m.mes)}</span></div>`).join('')}
-    </div>
+    </div></div>`}
     <details class="small"><summary>Ver em tabela</summary><div class="table-wrap"><table><thead><tr><th>Mês</th><th class="num">Vendas</th><th class="num">Faturamento</th><th class="num">Lucro</th></tr></thead><tbody>
       ${p.meses.map(m => `<tr><td>${m.mes}</td><td class="num">${m.n}</td><td class="num">${fmtR(m.faturamento)}</td><td class="num">${fmtR(m.lucro)}</td></tr>`).join('')}</tbody></table></div></details>
-    <div class="grid g2 mt"><div><h4>Por tipo de venda</h4><div class="table-wrap"><table><thead><tr><th>Tipo</th><th class="num">Vendas</th><th class="num">Faturamento</th><th class="num">Margem</th></tr></thead><tbody>
+    <div class="grid g2 mt bi-cartoes"><div class="sub-card"><h4>Por tipo de venda</h4><div class="table-wrap"><table><thead><tr><th>Tipo</th><th class="num">Vendas</th><th class="num">Faturamento</th><th class="num">Margem</th></tr></thead><tbody>
       ${p.porCategoria.map(x => `<tr><td>${NOME_CAT[x.cat]}</td><td class="num">${x.n}</td><td class="num">${fmtR(x.faturamento)}</td><td class="num">${x.margem == null ? '—' : fmtP(x.margem)}</td></tr>`).join('')}</tbody></table></div></div>
-      <div><h4>Produtos que mais dão lucro</h4>${p.top.length ? `<ol class="small">${p.top.map(t => `<li>${esc(t.nome)}: <b>${fmtR(t.lucro)}</b> (${t.n} peça${t.n === 1 ? '' : 's'})</li>`).join('')}</ol>` : '<p class="small muted">Aparece quando houver vendas.</p>'}</div></div>
+      <div class="sub-card"><h4>Produtos que mais dão lucro</h4>${p.top.length ? `<ol class="small">${p.top.map(t => `<li>${esc(t.nome)}: <b>${fmtR(t.lucro)}</b> (${t.n} peça${t.n === 1 ? '' : 's'})</li>`).join('')}</ol>` : '<p class="small muted">Aparece quando houver vendas.</p>'}</div></div>
     ${dicas.length ? `<div class="alert info mt"><b>O que os números dizem</b><ul>${dicas.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>`;
 }
 
@@ -461,7 +462,7 @@ const views = {
     </div>
     ${S.profile.onboarded && !S.settings.configRapida && !S.settings.params ? `<div class="card assist-cta"><div><h3>Seus custos ainda estão no padrão</h3><p class="small muted">Em 2 minutos a configuração rápida ajusta energia, custos fixos e margens ao seu negócio.</p></div><a class="btn" href="#/assistente">Configurar agora</a></div>` : ''}
     ${S.calcs.length ? painelNegocio() : ''}
-    <div class="card"><div class="main-head"><h3>Últimos cálculos</h3><a class="btn sm" href="#/calc" data-action="novo">Novo orçamento</a></div>
+    <div class="card"><div class="main-head"><h3>Últimos cálculos</h3><a class="btn sm" href="#/calc" data-action="novo">+ Novo orçamento</a></div>
       ${ult.length ? tabelaCalcs(ult, false) : '<p class="muted">Nenhum cálculo salvo ainda.</p>'}</div>`;
   },
 
@@ -541,7 +542,7 @@ const views = {
 
   historico() {
     return `<div class="main-head"><h1>Histórico</h1>
-      <div class="row"><button class="btn ghost sm" data-action="csv">Exportar CSV${isPro() ? '' : ' (Pro)'}</button><a class="btn sm" href="#/calc" data-action="novo">Novo cálculo</a></div></div>
+      <div class="row"><button class="btn ghost sm" data-action="csv">Exportar CSV${isPro() ? '' : ' (Pro)'}</button><a class="btn sm" href="#/calc" data-action="novo">+ Novo orçamento</a></div></div>
       ${isPro() ? '' : S.calcs.length >= LIM.calculations
         ? `<div class="alert warn">Você usou os ${LIM.calculations} orçamentos salvos do plano Free. Exclua antigos ou <a href="#/feedback">peça o acesso Pro do beta</a>.</div>`
         : alerta(`Plano Free: até ${LIM.calculations} orçamentos salvos (${S.calcs.length} usados).`, 'info')}
@@ -551,8 +552,8 @@ const views = {
         <div><label for="h-ordem">Ordenar</label><select id="h-ordem" data-hist="ordem"><option value="recentes">Mais recentes primeiro</option><option value="antigos"${S.hist.ordem === 'antigos' ? ' selected' : ''}>Mais antigos primeiro</option></select></div>
       </div></div>
       ${formVenda()}
-      <div class="card"><div id="hist-tabela">${histTabela()}</div>
-      <p class="small muted">Orçamentos em aberto são recalculados com seus custos atuais ao abrir; aprovados mantêm o preço travado. A tabela mostra os valores salvos.</p></div>`;
+      <div class="card"><p class="nota-info small"><span aria-hidden="true">ⓘ</span> Orçamentos em aberto são recalculados com seus custos atuais ao abrir. Aprovados (🔒) mantêm o preço travado. A tabela mostra os valores salvos.</p>
+      <div id="hist-tabela">${histTabela()}</div></div>`;
   },
 
   materiais: () => crudView('materials') + compras(),
@@ -750,15 +751,21 @@ function histTabela() {
       && (!q || [c.nome, c.input?.cliente, codigo(c.id)].some(v => String(v || '').toLowerCase().includes(q))))
     .sort((a, b) => (dataPedido(b).localeCompare(dataPedido(a)) || b.created_at.localeCompare(a.created_at)) * (S.hist.ordem === 'antigos' ? -1 : 1));
   if (!rows.length) return `<p class="muted">${S.calcs.length ? 'Nenhum orçamento bate com a busca ou o filtro.' : 'Nenhum orçamento salvo ainda.'}</p>`;
-  return tabelaCalcs(rows, true);
+  const tot = rows.reduce((t, c) => ({ v: t.v + (+c.preco || 0), l: t.l + (+c.lucro || 0) }), { v: 0, l: 0 });
+  return `<p class="small muted hist-resumo">${rows.length} orçamento${rows.length === 1 ? '' : 's'} · valor ${fmtR(tot.v)} · lucro ${fmtR(tot.l)}${tot.v > 0 ? ` (${fmtP(tot.l / tot.v)})` : ''}</p>${tabelaCalcs(rows, true)}`;
 }
 function tabelaCalcs(rows, acoes) {
-  return `<div class="table-wrap"><table><thead><tr><th>Código</th><th>Data</th><th>Cliente</th><th>Produto</th><th class="num">Qtd</th><th class="num">Valor</th><th class="num">Lucro</th><th>Status</th>${acoes ? '<th></th>' : ''}</tr></thead><tbody>
-    ${rows.map(c => { const st = c.input?.status || 'Orçamento', id = esc(c.id); return `<tr><td><code>${codigo(c.id)}</code></td><td>${fmtData(dataPedido(c) + 'T00:00:00')}</td><td>${esc(c.input?.cliente || '')}</td><td>${esc(c.nome)}</td>
-      <td class="num">${c.quantidade}${N.vendasDe(c).length ? ` <span class="small muted">(${N.estoqueDe(c).vendidas} vend.)</span>` : ''}</td><td class="num">${c.input?.precoTravado ? '🔒 ' : ''}${fmtR(+c.preco)}</td><td class="num">${fmtR(+c.lucro)}</td>
-      <td><span class="badge${st === 'Cancelado' ? ' off' : ''}">${esc(st)}</span></td>
-      ${acoes ? `<td class="num acoes">${st !== 'Cancelado' ? `<button class="btn ghost sm" data-action="vender" data-id="${id}">Vender</button> ` : ''}<button class="btn ghost sm" data-action="abrir" data-id="${id}">Abrir</button> <button class="btn ghost sm" data-action="whats" data-id="${id}">WhatsApp</button> <button class="btn ghost sm" data-action="pdf" data-id="${id}">PDF</button> <button class="btn ghost sm" data-action="duplicar" data-id="${id}">Duplicar</button> <button class="btn ghost sm" data-action="rm-calc" data-id="${id}">Excluir</button></td>` : ''}</tr>`; }).join('')}
-  </tbody></table></div>`;
+  // acoes = Histórico (Vender/Abrir + menu ⋮); sem ações = Visão geral (status trocado direto na linha)
+  const mg = c => +c.preco > 0 ? ` <span class="small muted">(${fmtP(+c.lucro / +c.preco)})</span>` : '';
+  return `<div class="table-wrap"><table class="t-calcs"><thead><tr><th>Código</th><th>Data</th><th>Cliente</th><th>Produto</th><th class="num">Qtd</th><th class="num">Valor</th><th class="num">Lucro</th><th>Status</th>${acoes ? '<th class="num">Ações</th>' : ''}</tr></thead><tbody>
+    ${rows.map(c => { const st = c.input?.status || 'Orçamento', id = esc(c.id), trav = !!c.input?.precoTravado; return `<tr><td><code>${codigo(c.id)}</code></td><td>${fmtData(dataPedido(c) + 'T00:00:00')}</td><td>${esc(c.input?.cliente || '')}</td><td>${esc(c.nome)}</td>
+      <td class="num">${c.quantidade}${N.vendasDe(c).length ? ` <span class="small muted">(${N.estoqueDe(c).vendidas} vend.)</span>` : ''}</td><td class="num">${trav ? '<span class="trava" title="Preço travado: não muda com os custos" aria-label="Preço travado">🔒</span> ' : ''}${fmtR(+c.preco)}</td><td class="num${+c.lucro < 0 ? ' neg' : ''}">${fmtR(+c.lucro)}${mg(c)}</td>
+      <td>${acoes ? `<span class="badge${st === 'Cancelado' ? ' off' : ''}">${esc(st)}</span>` : `<select class="st-rapido" data-id="${id}" aria-label="Status de ${esc(c.nome)}">${STATUS.map(x => `<option${x === st ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
+      ${acoes ? `<td class="num acoes">${st !== 'Cancelado' ? `<button class="btn sm" data-action="vender" data-id="${id}">Vender</button> ` : ''}<button class="btn ghost sm" data-action="abrir" data-id="${id}">Abrir</button>
+        <details class="menu-acoes"><summary class="btn ghost sm" aria-label="Mais ações">⋮</summary><div class="menu" role="menu">
+          <button type="button" role="menuitem" data-action="whats" data-id="${id}">Copiar para WhatsApp</button><button type="button" role="menuitem" data-action="pdf" data-id="${id}">Gerar PDF</button>
+          <button type="button" role="menuitem" data-action="duplicar" data-id="${id}">Duplicar</button><button type="button" role="menuitem" class="perigo" data-action="rm-calc" data-id="${id}">Excluir</button></div></details></td>` : ''}</tr>`; }).join('')}
+  </tbody></table></div>${acoes ? '' : '<p class="small muted">Ao mudar para Aprovado (ou depois), o preço fica travado no valor salvo.</p>'}`;
 }
 
 // Mesmo produto, quantidade e preço por anúncio em todos os canais; avisa quando ficar logo abaixo de um degrau de faixa lucra mais.
@@ -1361,10 +1368,14 @@ view.addEventListener('click', e => { // seções recolhíveis: lembra quais o m
   const det = e.target.closest('summary')?.parentElement; if (!det?.dataset.sec) return;
   setTimeout(() => { const f = new Set(fechadas()); det.open ? f.delete(det.dataset.sec) : f.add(det.dataset.sec); try { localStorage.setItem(SEC_KEY, JSON.stringify([...f])); } catch { /* sem armazenamento */ } });
 });
+document.addEventListener('click', e => document.querySelectorAll('details.menu-acoes[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.menu button')) m.open = false; }));
 view.addEventListener('toggle', e => { if (e.target.classList?.contains('det-custos')) S.detAberto = e.target.open; }, true); // lembra aberto/fechado entre recálculos
 const valAjuste = el => num(el.dataset.vals.split(' ')[Math.round(num(el.value))]);
 const draftAjuste = el => ({ ...S.draft, precoAjuste: { categoria: el.dataset.cat, unit: valAjuste(el) }, categoriaVenda: el.dataset.cat === 'ecommerce' ? 'ecommerce' : 'social' });
 view.addEventListener('change', e => {
+  if (e.target.matches('.st-rapido')) { const c = S.calcs.find(x => x.id === e.target.dataset.id), st = e.target.value; if (!c || !STATUS.includes(st)) return;
+    const trava = STATUS_TRAVA.includes(st) ? c.input?.precoTravado || { total: +c.preco, precoBase: +c.preco, categoria: c.categoria, data: hoje() } : null;
+    acao(null, async () => { await salvarVendas(c, { ...c.input, status: st, precoTravado: trava }); toast(`Status: ${st}${trava ? ' (preço travado)' : ''}.`); }); return; }
   if (e.target.id === 'c-ajuste') { S.draft = draftAjuste(e.target); S.sujo = true; renderResultado(); guardarRascunho(); document.getElementById('c-ajuste')?.focus(); return; }
   const f = e.target.matches('[data-backup]') && e.target.files[0]; if (!f) return;
   acao(null, () => importarBackup(f)).finally(() => { e.target.value = ''; });

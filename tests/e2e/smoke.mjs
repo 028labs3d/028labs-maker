@@ -171,7 +171,9 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.selectOption('#h-status', 'Entregue');
   check(!(await page.textContent('#hist-tabela')).includes('Vaso teste'), `[${vp.nome}] histórico: filtro de status`);
   await page.selectOption('#h-status', '');
-  await page.click('#hist-tabela [data-action=duplicar]'); await page.waitForSelector('#c-nome');
+  await page.click('#hist-tabela .menu-acoes > summary >> nth=0');
+  check(await page.isVisible('#hist-tabela .menu [data-action=rm-calc].perigo') && (await page.locator('#hist-tabela tbody tr').first().locator('td.acoes > .btn').count()) === 2, 'Histórico: Vender e Abrir visíveis; PDF, Duplicar e Excluir (vermelho) no menu ⋮');
+  await page.click('#hist-tabela .menu [data-action=duplicar] >> nth=0'); await page.waitForSelector('#c-nome');
   check(await page.inputValue('#c-nome') === 'Vaso teste' && await page.inputValue('#c-status') === 'Orçamento' && (await page.textContent('.main-head h1')) === 'Novo orçamento', `[${vp.nome}] duplicar abre cópia como novo orçamento`);
   await page.goto(base + '/app.html#/historico');
   // Vendas lançadas uma a uma: a quantidade do lote vira estoque
@@ -282,12 +284,13 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.click('[data-form=negocio] [type=submit]'); await page.waitForTimeout(300);
   const neg = patches.filter(p => p.table === 'user_settings').pop()?.row.config;
   check(neg?.negocio === 'Loja Teste 3D' && neg?.orc?.prazo === '5 dias úteis' && neg?.orc?.validade === '10', 'Orçamento: dados do negócio são salvos');
-  await page.goto(base + '/app.html#/historico'); await page.waitForSelector('[data-action=whats][data-id]');
-  await page.click('[data-action=whats][data-id] >> nth=0'); await page.waitForTimeout(200);
+  await page.goto(base + '/app.html#/historico'); await page.waitForSelector('[data-action=whats][data-id]', { state: 'attached' });
+  check(/\d+ orçamentos? · valor R\$/.test((await page.textContent('.hist-resumo')).replace(/\u00a0/g, ' ')), 'Histórico: resumo dos itens filtrados');
+  await page.click('.menu-acoes > summary >> nth=0'); await page.click('.menu [data-action=whats][data-id] >> nth=0'); await page.waitForTimeout(200);
   const zap2 = await page.evaluate(() => navigator.clipboard.readText());
   check(zap2.startsWith('*Loja Teste 3D*') && zap2.includes('Prazo de produção: 5 dias úteis') && zap2.includes('Pagamento: Pix'), 'Orçamento: WhatsApp com nome do negócio, prazo e pagamento');
   await page.evaluate(() => { window.print = () => {}; });
-  await page.click('[data-action=pdf][data-id] >> nth=0');
+  await page.click('.menu-acoes > summary >> nth=0'); await page.click('.menu [data-action=pdf][data-id] >> nth=0');
   const pdfT = await page.textContent('#print-area');
   check(pdfT.includes('Loja Teste 3D') && pdfT.includes('(27) 99999-0000') && pdfT.includes('10 dias') && await page.locator('#print-area .pdf-tab tbody tr').count() === 1, 'Orçamento: PDF com nome, contato, tabela e validade');
   await page.goto(base + '/app.html#/config');
@@ -480,6 +483,13 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const bars = page.locator('.bi .bi-bar');
   check(await bars.count() === 6 && (await tx('.bi')).includes('faturamento') && (await tx('.bi')).includes('Ver em tabela'), 'Painel do negócio: indicadores, 6 meses de barras e tabela');
   check(await bars.evaluateAll(b => b.every(x => x.style.height.endsWith('%'))), 'Painel do negócio: altura das barras aplicada sem estilo inline (CSP)');
+  check(await page.locator('.bi .bi-ref span').count() === 2 && await page.locator('.bi .sub-card').count() === 2, 'Painel do negócio: linhas de referência e cartões simétricos');
+  const stSel = page.locator('.st-rapido').first(), stId = await stSel.getAttribute('data-id');
+  const stOrig = await stSel.inputValue();
+  await stSel.selectOption('Aprovado'); await page.waitForTimeout(250);
+  const stRow = patches.filter(x => x.table === 'calculations').pop()?.row;
+  check(stRow?.input?.status === 'Aprovado' && stRow.input.precoTravado?.total > 0 && (await page.locator(`.st-rapido[data-id="${stId}"]`).inputValue()) === 'Aprovado', 'Visão geral: status trocado na linha salva e trava o preço');
+  await page.locator(`.st-rapido[data-id="${stId}"]`).selectOption(stOrig); await page.waitForTimeout(250);
   check(erros.length === 0, 'P2: sem erros de console' + (erros.length ? ': ' + erros.join(' | ') : ''));
   db.materials = db.materials.filter(m => m.id !== 'm2');
   await ctx.close();
