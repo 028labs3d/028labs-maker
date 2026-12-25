@@ -785,10 +785,14 @@ function tabelaComparacao(d, ec, lista) {
 function ajusteHtml(r, mk) {
   const k = mk ? 'ecommerce' : 'social', c = r.categorias[k], lim = c.lim;
   if (r.trava || !lim || !(lim.max > lim.min)) return '';
-  const u = mk ? c.precoAnuncio : r.categoria === 'minima' ? r.categorias.minima.unit : c.unit, un = mk ? 'por anúncio' : 'por peça';
-  return `<div class="ajuste"><label for="c-ajuste" class="small">Ajustar preço ${un}: <b id="aj-val">${fmtR(u)}</b> <span class="muted" id="aj-luc">lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})</span>
+  // paradas da barra = só valores de vitrine (,90) entre o mínimo e 200%; o sugerido entra mesmo que não seja ,90
+  const vals = []; for (let v = E.vitrineAcima(lim.min); v <= lim.max + 1e-9 && vals.length < 400; v = E.vitrineAcima(v + 0.01)) vals.push(v);
+  if (!vals.some(v => Math.abs(v - lim.base) < 0.005)) { vals.push(Math.round(lim.base * 100) / 100); vals.sort((a, b) => a - b); }
+  const u = mk ? c.precoAnuncio / (lim.kit || 1) : r.categoria === 'minima' ? r.categorias.minima.unit : c.unit;
+  const i = vals.reduce((m, v, j) => Math.abs(v - u) < Math.abs(vals[m] - u) ? j : m, 0), kit = mk ? lim.kit || 1 : c.kitSocial || 1;
+  return `<div class="ajuste"><label for="c-ajuste" class="small">Ajustar preço por peça: <b id="aj-val">${fmtR(vals[i])}${kit > 1 ? ` · kit de ${kit}: ${fmtR(vals[i] * kit)}` : ''}</b> <span class="muted" id="aj-luc">lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})</span>
       ${c.ajustado ? `<button type="button" class="btn link" data-action="aj-reset">voltar ao sugerido (${fmtR(lim.base)})</button>` : ''}</label>
-    <input type="range" id="c-ajuste" data-cat="${k}" min="${lim.min.toFixed(2)}" max="${lim.max.toFixed(2)}" step="0.10" value="${u.toFixed(2)}" aria-describedby="aj-esc">
+    <input type="range" id="c-ajuste" data-cat="${k}" data-kit="${kit}" data-vals="${vals.join(' ')}" min="0" max="${vals.length - 1}" step="1" value="${i}" aria-valuetext="${fmtR(vals[i])}" aria-describedby="aj-esc">
     <div class="aj-esc small" id="aj-esc"><span>${fmtR(lim.min)} (−10%) · mínimo ${fmtR(lim.piso)}</span><span>sugerido ${fmtR(lim.base)}</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
 }
 function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas = '') {
@@ -827,6 +831,7 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
       <p class="small resumo-real">Negocie entre <b>${fmtR(cat.minima.faixa.de)}</b> e <b>${fmtR(cat.minima.faixa.ate)}</b> por peça${kitS(cat[r.categoria])}</p>`}
     <div class="resumo-tiles"><div><span class="small">Custo de produção</span><b>${fmtR(r.custoTotal)}</b></div>
       <div><span class="small">Lucro líquido</span><b class="${fb.lucro < 0 ? 'neg' : 'pos'}">${fb.lucro < 0 ? '⚠ ' : ''}${fmtR(fb.lucro)}</b> <span class="small">(${fmtP(fb.margemReal)})</span></div></div>
+    <details class="det-custos"${S.detAberto ? ' open' : ''}><summary><span>Ver custos e taxas</span><span class="small muted">produção ${fmtR(r.custoTotal)} · taxas ${fmtR(taxas)}</span></summary>
     <h4 class="det-h">Custo de produção</h4>${custoLinhas}
     <h4 class="det-h">Taxas e despesas</h4>
     ${linha(`Comissão ${mk && ch ? esc(ch.nome) : ''}`, fb.comissaoPctV - adsV, mk ? fb.faixa.comissao - ex : null)}
@@ -837,6 +842,7 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
     ${linha('Operação', fb.operacionalV, c.percOperacional || 0)}
     <div class="kv total"><span>Total de taxas e despesas</span><b>${fmtR(taxas)}</b></div>
     <div class="kv"><span>Valor líquido após taxas (paga a produção e o lucro)</span><b>${fmtR(fb.preco - taxas)}</b></div>
+    </details>
     ${r.freteCliente > 0 ? `<div class="kv"><span>Total cobrado do cliente (frete de ${fmtR(r.freteCliente)} não é lucro)</span><b>${fmtR(r.totalCliente)}</b></div>` : ''}
     </div>
     ${paraDecidir(fb, pricing, meta, hi, horas, porReal, q)}
@@ -1337,7 +1343,9 @@ view.addEventListener('click', e => { // seções recolhíveis: lembra quais o m
   const det = e.target.closest('summary')?.parentElement; if (!det?.dataset.sec) return;
   setTimeout(() => { const f = new Set(fechadas()); det.open ? f.delete(det.dataset.sec) : f.add(det.dataset.sec); try { localStorage.setItem(SEC_KEY, JSON.stringify([...f])); } catch { /* sem armazenamento */ } });
 });
-const draftAjuste = el => ({ ...S.draft, precoAjuste: { categoria: el.dataset.cat, unit: num(el.value) }, categoriaVenda: el.dataset.cat === 'ecommerce' ? 'ecommerce' : 'social' });
+view.addEventListener('toggle', e => { if (e.target.classList?.contains('det-custos')) S.detAberto = e.target.open; }, true); // lembra aberto/fechado entre recálculos
+const valAjuste = el => num(el.dataset.vals.split(' ')[Math.round(num(el.value))]);
+const draftAjuste = el => ({ ...S.draft, precoAjuste: { categoria: el.dataset.cat, unit: valAjuste(el) }, categoriaVenda: el.dataset.cat === 'ecommerce' ? 'ecommerce' : 'social' });
 view.addEventListener('change', e => {
   if (e.target.id === 'c-ajuste') { S.draft = draftAjuste(e.target); S.sujo = true; renderResultado(); guardarRascunho(); document.getElementById('c-ajuste')?.focus(); return; }
   const f = e.target.matches('[data-backup]') && e.target.files[0]; if (!f) return;
@@ -1346,7 +1354,8 @@ view.addEventListener('change', e => {
 view.addEventListener('input', e => {
   if (e.target.id === 'c-ajuste') { // prévia leve enquanto arrasta (o resto atualiza ao soltar)
     const r = calcular(draftAjuste(e.target)), set = (sel, t) => { const x = document.querySelector(sel); if (x) x.textContent = t; };
-    set('#aj-val', fmtR(num(e.target.value))); set('.resumo-preco', fmtR(r.final.preco)); set('#aj-luc', `lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})`);
+    const v = valAjuste(e.target), k = num(e.target.dataset.kit); e.target.setAttribute('aria-valuetext', fmtR(v));
+    set('#aj-val', fmtR(v) + (k > 1 ? ` · kit de ${k}: ${fmtR(v * k)}` : '')); set('.resumo-preco', fmtR(r.final.preco)); set('#aj-luc', `lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})`);
     return; }
   if (e.target.dataset.hist) { S.hist[e.target.dataset.hist] = e.target.value; const t = document.getElementById('hist-tabela'); t.innerHTML = histTabela(); rotular(t); return; }
   if (e.target.id === 'c-teste') { S.precoTeste = num(e.target.value); const d = S.draft, r = calcular(d), el = document.getElementById('comp-tab');

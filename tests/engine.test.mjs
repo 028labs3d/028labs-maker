@@ -116,3 +116,17 @@ test('negociação não fica igual ao preço cheio quando a vitrine arredonda pa
     assert.ok(m.unit <= s.unit); if (m.faixa.de < s.unit) assert.ok(m.unit < s.unit, `mo ${mo}: ${m.unit} × ${s.unit}`);
   }
 });
+
+test('ajuste manual: kit soma as peças já em vitrine (anúncio = peça × kit)', () => {
+  const canais = [{ id: 'shopee', nome: 'Shopee', faixas: E.FAIXAS_SHOPEE_2026 }];
+  const base = { quantidade: 4, pecasPorAnuncio: 2, pecasPorKitSocial: 2, materiaisItens: [], tempoImpressao: 0, maoObraValor: 40, extrasItens: [], canalVendaId: 'shopee' };
+  const cfg = { ...E.DEFAULT_CONFIG, custosIndiretosHora: 0 };
+  const r0 = E.calcPedidoCore({ ...base, categoriaVenda: 'ecommerce' }, cfg, null, null, [], canais, []);
+  const u = E.vitrineAcima(r0.categorias.ecommerce.lim.base + 3);
+  const r = E.calcPedidoCore({ ...base, categoriaVenda: 'ecommerce', precoAjuste: { categoria: 'ecommerce', unit: u } }, cfg, null, null, [], canais, []);
+  assert.equal(r.categorias.ecommerce.kit, 2);
+  assert.equal(Math.round(r.categorias.ecommerce.precoAnuncio * 100), Math.round(u * 2 * 100));
+  assert.ok(r.categorias.ecommerce.ajustado);
+  const s = E.calcPedidoCore({ ...base, categoriaVenda: 'social', precoAjuste: { categoria: 'social', unit: 29.9 } }, cfg, null, null, [], canais, []);
+  if (s.categorias.social.lim.min <= 29.9 && s.categorias.social.lim.max >= 29.9) assert.equal(s.categorias.social.precoKit, 59.8);
+});

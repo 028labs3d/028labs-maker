@@ -487,13 +487,14 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
   // o mínimo da barra vai até 10% abaixo do piso: decisão de quem vende (o "Para decidir" avisa em vermelho)
   const DESC_ABAIXO_PISO = 0.10;
   categorias.social.lim = { min: Math.floor(categorias.minima.faixa.de * (1 - DESC_ABAIXO_PISO) * 100) / 100, piso: categorias.minima.faixa.de, base: categorias.social.unit, max: categorias.social.unit * 2 };
-  const pisoAnc = Math.min(precoAnuncio, Math.ceil(pisoAnuncio * 100 - 1e-6) / 100);
-  categorias.ecommerce.lim = { min: Math.floor(pisoAnc * (1 - DESC_ABAIXO_PISO) * 100) / 100, piso: pisoAnc, base: precoAnuncio, max: precoAnuncio * 2 };
+  // marketplace: a barra anda por PEÇA (anúncio = peça × kit), para o kit somar peças já em valor de vitrine
+  const pisoPc = Math.min(precoAnuncio, Math.ceil(pisoAnuncio * 100 - 1e-6) / 100) / kit;
+  categorias.ecommerce.lim = { min: Math.floor(pisoPc * (1 - DESC_ABAIXO_PISO) * 100) / 100, piso: pisoPc, base: precoAnuncio / kit, max: precoAnuncio / kit * 2, kit };
   const aj = p.precoAjuste;
   if (aj && (aj.categoria === 'social' || aj.categoria === 'ecommerce') && aj.unit > 0 && qtd > 0) {
     const c = categorias[aj.categoria], eco = aj.categoria === 'ecommerce', u = Math.round(Math.min(c.lim.max, Math.max(c.lim.min, aj.unit)) * 100) / 100;
-    c.ajustado = Math.abs(u - c.lim.base) > 0.004; c.preco = u * (eco ? anuncios : qtd); c.b = c.pricing.breakdown(c.preco); c.unit = c.preco / qtd;
-    if (eco) c.precoAnuncio = u;
+    c.ajustado = Math.abs(u - c.lim.base) > 0.004; c.preco = u * (eco ? kit * anuncios : qtd); c.b = c.pricing.breakdown(c.preco); c.unit = c.preco / qtd;
+    if (eco) c.precoAnuncio = u * kit; else c.precoKit = u * kitSocial; // kit ajustado = soma das peças em vitrine
   }
   const trava = (p.precoTravado && p.precoTravado.total > 0) ? p.precoTravado : null;
   const categoria = trava && categorias[trava.categoria] ? trava.categoria
@@ -1064,4 +1065,4 @@ function runSelfTests(){
 }
 
 
-export { arredondar90, codigoPedido, DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };
+export { arredondar90, vitrineAcima, vitrineAbaixo, codigoPedido, DEFAULT_CONFIG, FAIXAS_SHOPEE_2026, faixasMercadoLivre, SEM_TAXA, precoGrama, custoHoraImpressora, faixasDoCanal, computePricing, calcularProducaoLote, calcPedidoCore, somaPercentuais, maiorComissaoCanal, cfgMarketplace, descreverFaixa, fmtR, fmtP, esc, runSelfTests };

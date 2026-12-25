@@ -312,7 +312,8 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   // controle deslizante (marketplace): arrastar ao máximo dobra o preço por anúncio e mostra "voltar ao sugerido"
   const sl = page.locator('#c-ajuste');
   const [mn, mx, v0] = await Promise.all(['min', 'max', 'value'].map(k => sl.getAttribute(k)).map(async x => parseFloat(await x)));
-  check(mn <= v0 && Math.abs(mx - 2 * v0) < 0.02, `Ajuste de preço: faixa ${mn} → ${mx} com sugerido ${v0}`);
+  const vals = (await sl.getAttribute('data-vals')).split(' ').map(Number);
+  check(mn === 0 && mx === vals.length - 1 && vals.filter(v => Math.abs(v * 100 % 100 - 90) > 0.5).length <= 1, `Ajuste de preço: ${vals.length} paradas, todas em vitrine (,90) além do sugerido`);
   const precoAntes = await page.textContent('.resumo-preco');
   await sl.evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, String(mx));
   await page.waitForTimeout(150);
@@ -322,7 +323,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(await page.locator('.decidir-box .veredito.warn, .decidir-box .veredito.err').count() === 1 && await page.locator('.decidir li.v-warn, .decidir li.v-err').count() >= 1, 'Para decidir: no preço mínimo o veredito sai de "saudável" (âmbar/vermelho)');
   check(await page.locator('.decidir-box .veredito.err').count() === 1 && (await page.textContent('.decidir-box')).includes('abaixo do piso'), 'Ajuste de preço: a barra desce até 10% abaixo do piso e o Para decidir avisa em vermelho');
   await page.click('[data-action=aj-reset]'); await page.waitForTimeout(120);
-  check(await page.locator('[data-action=aj-reset]').count() === 0 && Math.abs(parseFloat(await page.locator('#c-ajuste').getAttribute('value')) - v0) < 0.01, 'Ajuste de preço: voltar ao sugerido restaura o preço');
+  check(await page.locator('[data-action=aj-reset]').count() === 0 && parseFloat(await page.locator('#c-ajuste').getAttribute('value')) === v0, 'Ajuste de preço: voltar ao sugerido restaura o preço');
   const lucros = async () => Promise.all((await comp.all()).map(async tr => parseFloat((await tr.locator('td').nth(6).textContent()).replace(/[^0-9,-]/g, '').replace(',', '.'))));
   const l0 = await lucros();
   check(l0.every((v, i) => !i || l0[i - 1] >= v) && (await comp.first().getAttribute('class')) === 'melhor', 'Verificador: ordenado por lucro (maior primeiro) por padrão');
