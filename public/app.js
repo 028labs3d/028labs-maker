@@ -2,7 +2,7 @@
 import { sb, configured, esc, msgErro, toast } from './sb.js';
 import * as E from './engine.js';
 import * as N from './negocio.js';
-import { MARCAS } from './marcas.js';
+import { MARCAS, ML_EMBLEMA } from './marcas.js';
 const { fmtR, fmtP } = E;
 
 const S = { hist: { busca: '', status: '', ordem: 'recentes' }, user: null, profile: null, settings: {}, materials: [], printers: [], calcs: [], draft: null, editId: null, editRow: null, admin: null, route: 'visao' };
@@ -31,7 +31,7 @@ const logo = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="current
 const ICONES = {
   direta: `<span class="duo">${logo(MARCAS.instagram)}${logo(MARCAS.whatsapp)}</span>`,
   shopee: logo(MARCAS.shopee),
-  ml: svg('<path d="M3 12c3-4 6-5 9-2 3-3 6-2 9 2"/><path d="m7 13 3 3m0-4 3 3m0-4 2 2"/>'),
+  ml: ML_EMBLEMA,
   tiktok: logo(MARCAS.tiktok),
   loja: svg('<path d="M4 9h16l-1-4H5L4 9Z"/><path d="M5 9v10h14V9M9 19v-5h6v5"/>'),
 };
