@@ -587,21 +587,27 @@ const views = {
 
   config() {
     const c = cfg(), pro = isPro(), somaCfg = E.somaPercentuais(E.cfgMarketplace(c), Math.max(0, ...canais().map(maiorCom)));
+    const sec = (id, tit, sub, corpo) => `<details class="card sec-cfg" id="sec-${id}"${(S.secCfg ||= new Set(['margens'])).has(id) ? ' open' : ''} data-sec="${id}"><summary><span><b>${tit}</b><span class="small muted">${sub}</span></span></summary>${corpo}</details>`;
+    const impPad = S.printers.find(i => i.id === S.settings.impressoraPadraoId) || S.printers[0];
     return `<div class="main-head"><h1>Custos e margens</h1></div>
-    <form data-form="negocio" class="card" novalidate><h3>Dados do seu negócio</h3>
+    <p class="small muted">Cada seção tem o próprio botão de salvar e grava só os campos dela.</p>
+    ${sec('negocio', 'Negócio', 'Nome, contato e validade do orçamento; impressora padrão', `
+    <form data-form="negocio" novalidate><h3 class="sr-only">Dados do seu negócio</h3>
       <p class="muted">Aparecem no PDF e no texto do WhatsApp dos orçamentos.</p>
       <div class="grid g3"><div><label for="n-neg">Nome do negócio</label><input id="n-neg" name="negocio" maxlength="80" value="${esc(S.settings.negocio || '')}"></div>
       ${ORC_CAMPOS.map(([k, l, max, h, t]) => `<div><label for="n-${k}">${l}${h ? `<span class="hint">${h}</span>` : ''}</label><input id="n-${k}" name="${k}" ${t === 'number' ? 'type="number" min="1" max="365" step="1" inputmode="numeric"' : `type="${t || 'text'}" maxlength="${max}"`} value="${esc(orc(k))}"></div>`).join('')}</div>
-      <button class="btn mt" type="submit">Salvar</button></form>
-    ${S.printers.length ? `<form data-form="impPadrao" class="card row" novalidate>
+      <button class="btn mt" type="submit">Salvar dados do negócio</button></form>
+    ${S.printers.length ? `<form data-form="impPadrao" class="row mt" novalidate>
       <div><label for="n-imp">Impressora padrão dos novos orçamentos</label><select id="n-imp" name="impressoraPadraoId">${S.printers.map(i => `<option value="${esc(i.id)}"${i.id === S.settings.impressoraPadraoId ? ' selected' : ''}>${esc(i.nome)}</option>`).join('')}</select></div>
-      <button class="btn" type="submit">Salvar</button></form>` : ''}
+      <button class="btn" type="submit">Salvar impressora padrão</button></form>` : ''}`)}
     <div class="card assist-cta"><div><h3>Configuração rápida</h3><p class="small muted">Responda 5 perguntas simples (energia, impressora, custos fixos, formalização e objetivo) e receba valores sugeridos para tudo abaixo.</p></div><a class="btn" href="#/assistente">${S.settings.configRapida ? 'Refazer configuração rápida' : 'Começar configuração rápida'}</a></div>
-    <form data-form="params" class="card" novalidate><h3>Parâmetros de custo e preço</h3>
+    ${sec('margens', 'Margens e impostos', 'Margens, impostos, custos do negócio, energia e descontos', `
+    <form data-form="params" novalidate><h3 class="sr-only">Parâmetros de custo e preço</h3>
       ${GRUPOS_PARAMS.map(([titulo, sub, chaves], gi) => `<fieldset class="grupo"><legend>${titulo}</legend><p class="small muted">${sub}</p>
         <div class="grid g3">${chaves.map(k => PARAMS.find(x => x[0] === k)).map(([k, l, t, h]) => `<div><label for="p-${k}">${esc(l)}${h ? `<span class="hint">${esc(h)}</span>` : ''}</label>
         <input id="p-${k}" name="${k}" type="number" min="0" step="${t === 'pct' ? '0.1' : t === 'brl' ? '0.01' : '1'}" value="${t === 'pct' ? r2((c[k] || 0) * 100) : (c[k] || 0)}" inputmode="decimal"></div>`).join('')}</div>
-        ${gi === 0 ? `<p class="small mk-live" id="mk-live">${textoMarkup(c)}</p>` : ''}</fieldset>`).join('')}
+        ${gi === 0 ? `<p class="small mk-live" id="mk-live">${textoMarkup(c)}</p>` : ''}
+        ${chaves.includes('potenciaPadraoW') && impPad ? `<p class="small"><button type="button" class="btn ghost sm" data-action="usar-imp-padrao">Usar dados de ${esc(impPad.nome)}</button> preenche potência, valor, vida útil, manutenção e horas (salve para gravar).</p>` : ''}</fieldset>`).join('')}
       <p class="small muted">Campos com % são percentuais (ex.: 40 = 40%).</p>
       ${somaCfg >= 1 ? alerta(`Impostos + operação + maior comissão dos canais + margem somam ${fmtP(somaCfg)}: com 100% ou mais não existe preço que feche a conta. Reduza algum percentual.`) : `<p class="small">Soma atual (impostos + operação + maior comissão + margem): <b>${fmtP(somaCfg)}</b> do preço. O resto cobre o custo de produção.</p>`}
       <details><summary>Como esses números viram preço</summary><ul class="small">
@@ -612,11 +618,11 @@ const views = {
       <div class="grid g3"><div><label for="p-perfil">Perfil de vendedor na Shopee <span class="hint">CPF com mais de 450 pedidos em 90 dias paga R$ 3 a mais por item vendido. CNPJ não paga esse adicional.</span></label>
         <select id="p-perfil" name="perfilShopee">${[['cnpj', 'CNPJ'], ['cpf', 'CPF (até 450 pedidos em 90 dias)'], ['cpf450', 'CPF (mais de 450 pedidos em 90 dias)']].map(([v, l]) => `<option value="${v}"${(S.settings.perfilShopee || 'cnpj') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
       <div class="field"><label><input type="checkbox" name="impedirPrecoAbaixoMinimo"${c.impedirPrecoAbaixoMinimo ? ' checked' : ''}>Não deixar salvar cálculo com preço abaixo do piso de segurança</label></div>
-      <div class="row"><button class="btn" type="submit">Salvar parâmetros</button><button type="button" class="btn ghost" data-action="params-reset">Restaurar padrões</button></div></form>
+      <div class="row"><button class="btn" type="submit">Salvar margens e impostos</button><button type="button" class="btn ghost" data-action="params-reset">Restaurar padrões</button></div></form>`)}
 
-    <div class="card"><h3>Canais de venda (marketplaces) ${pro ? '' : '<span class="badge pro">Pro</span>'}</h3>
+    ${sec('canais', `Canais de venda ${pro ? '' : '<span class="badge pro">Pro</span>'}`, 'Comissões e tarifas por faixa de preço de cada marketplace', `
       <div class="table-wrap"><table><thead><tr><th>Canal</th><th>Comissão por faixa de preço do anúncio</th><th></th></tr></thead><tbody>
-      ${canais().map(ch => `<tr><td><span class="cor-dot" data-cor="${corCanal(ch)}"></span>${esc(ch.nome)}</td><td class="small">${E.faixasDoCanal(ch).map(f => `a partir de ${fmtR(f.de)}: ${esc(E.descreverFaixa(f))}`).join('<br>')}${extraCanal(ch) ? `<br>+ ${fmtP(extraCanal(ch))} de ads/afiliado` : ''}${ch.nota ? `<br><span class="muted">${esc(ch.nota)}</span>` : ''}${ch.freteVendedor > 0 ? `<br>envio pago por você: ${fmtR(ch.freteVendedor)} ${UNID_FRETE[unidFrete(ch)]}${ch.freteAPartir > 0 && unidFrete(ch) === 'anuncio' ? ` a partir de ${fmtR(ch.freteAPartir)}` : ''}` : ehML(ch) ? '<br><span class="muted">envio: informe no orçamento</span>' : ''}</td>
+      ${canais().map(ch => `<tr><td><span class="cor-dot" data-cor="${corCanal(ch)}"></span>${esc(ch.nome)}</td><td class="small"><table class="faixas-mini"><tbody>${E.faixasDoCanal(ch).map(f => `<tr><td class="num">≥ ${fmtR(f.de)}</td><td>${esc(E.descreverFaixa(f))}</td></tr>`).join('')}</tbody></table>${extraCanal(ch) ? `<br>+ ${fmtP(extraCanal(ch))} de ads/afiliado` : ''}${ch.nota ? `<br><span class="muted">${esc(ch.nota)}</span>` : ''}${ch.freteVendedor > 0 ? `<br>envio pago por você: ${fmtR(ch.freteVendedor)} ${UNID_FRETE[unidFrete(ch)]}${ch.freteAPartir > 0 && unidFrete(ch) === 'anuncio' ? ` a partir de ${fmtR(ch.freteAPartir)}` : ''}` : ehML(ch) ? '<br><span class="muted">envio: informe no orçamento</span>' : ''}</td>
         <td class="num">${pro ? `<button class="btn ghost sm" data-action="editar-canal" data-id="${esc(ch.id)}">Editar</button> <button class="btn ghost sm" data-action="rm-canal" data-id="${esc(ch.id)}">Remover</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>
       ${pro && canais().some(x => x.id === S.editCanal) ? formFaixas(canais().find(x => x.id === S.editCanal)) : ''}
@@ -627,9 +633,9 @@ const views = {
         <button class="btn" type="submit">Adicionar</button></form>
         <p class="small"><button class="btn link" data-action="canais-reset">Restaurar Shopee e Mercado Livre (Clássico e Premium) padrão</button></p>`
         : '<p class="small muted">Tabelas de referência 2026: as taxas variam por categoria e logística. Editar canais faz parte do plano Pro.</p>'}
-    </div>
+    `)}
 
-    <div class="card"><h3>Embalagens e adicionais ${pro ? '' : '<span class="badge pro">Pro</span>'}</h3>
+    ${sec('extras', `Embalagens e adicionais ${pro ? '' : '<span class="badge pro">Pro</span>'}`, 'Caixas, sacos, brindes: por unidade ou fixo por pedido', `
       ${extras().length ? `<div class="table-wrap"><table><thead><tr><th>Item</th><th class="num">Valor</th><th>Cobrança</th><th></th></tr></thead><tbody>
         ${extras().map(x => `<tr><td>${esc(x.nome)}</td><td class="num">${fmtR(x.valor)}</td><td>${x.tipoCobranca === 'fixo' ? 'Fixo por pedido' : 'Por unidade'}</td>
         <td class="num"><button class="btn ghost sm" data-action="rm-extra" data-id="${esc(x.id)}">Remover</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum item cadastrado.</p>'}
@@ -638,17 +644,20 @@ const views = {
         <div><label for="x-valor">Valor (R$)</label><input id="x-valor" name="valor" type="number" min="0" step="0.01" inputmode="decimal"></div>
         <div><label for="x-tipo">Cobrança</label><select id="x-tipo" name="tipoCobranca"><option value="unidade">Por unidade</option><option value="fixo">Fixo por pedido</option></select></div>
         <button class="btn" type="submit">Adicionar</button></form>` : '<p class="small muted">Disponível no plano Pro.</p>'}
-    </div>`;
+    `)}`;
   },
 
   conta() {
     const p = S.profile;
     return `<div class="main-head"><h1>Conta e plano</h1></div>
-    <div class="card"><h3>Backup dos seus dados</h3>
-      <p class="small muted">Baixe um arquivo com filamentos, impressoras, orçamentos e configurações. Importar <b>adiciona</b> os registros do arquivo à sua conta e substitui as configurações.</p>
-      <div class="row"><button class="btn ghost" data-action="backup">Baixar backup (JSON)</button>
-        <div><label for="b-arq">Importar backup</label><input id="b-arq" type="file" accept="application/json,.json" data-backup></div></div>
-      <div id="imp-prog" class="imp-prog" role="status" aria-live="polite" hidden><progress max="100" value="0"></progress><span></span></div></div>
+    <div class="grid g2 backup">
+      <div class="card"><h3>Baixar cópia de segurança</h3>
+        <p class="small">Um arquivo (.json) com seus filamentos, impressoras, orçamentos e configurações. Guarde em lugar seguro.</p>
+        <button class="btn ghost" data-action="backup">Baixar backup</button></div>
+      <div class="card"><h3>Importar backup</h3>
+        <ul class="small lista-import"><li><b>Somados</b> aos seus: filamentos, impressoras e orçamentos (nada é apagado).</li><li><b>Substituídas:</b> as configurações de custos, margens e canais.</li></ul>
+        <input id="b-arq" class="sr-only" type="file" accept="application/json,.json" data-backup><label for="b-arq" class="btn ghost">Escolher arquivo e importar</label>
+        <div id="imp-prog" class="imp-prog" role="status" aria-live="polite" hidden><progress max="100" value="0"></progress><span></span></div></div></div>
     <div class="card row"><div><h3>Aparência</h3><p class="small muted">Escolha o tema claro ou escuro. Vale para este navegador.</p></div><button type="button" class="btn ghost" data-theme-toggle>Tema</button></div>
     <div class="card"><h3>Plano atual: ${planBadge()}</h3>
       ${isPro() ? `<p>Você tem acesso a todos os recursos Pro${p.plan_expires_at ? ` até ${fmtData(p.plan_expires_at)}` : ''}.${p.is_beta ? ' Obrigado por testar o beta!' : ''}</p>`
@@ -660,9 +669,10 @@ const views = {
     <form data-form="senha" class="card" novalidate><h3>Alterar senha</h3>
       <div class="row"><div><label for="a-senha">Nova senha <span class="hint">Mínimo de 8 caracteres.</span></label><input id="a-senha" name="senha" type="password" minlength="8" autocomplete="new-password"></div>
       <button class="btn" type="submit">Alterar senha</button></div></form>
-    <div class="card"><h3>Sair ou excluir conta</h3>
-      <p><button class="btn ghost" data-action="sair">Sair</button></p>
-      <form data-form="excluir" class="row" novalidate><div><label for="a-del">Para excluir sua conta e todos os dados, digite EXCLUIR</label><input id="a-del" name="confirma" autocomplete="off"></div>
+    <div class="card row"><div><h3>Sair</h3><p class="small muted">Encerra a sessão neste navegador. Seus dados continuam salvos.</p></div><button class="btn ghost" data-action="sair">Sair</button></div>
+    <div class="card zona-perigo"><h3>Zona de perigo</h3>
+      <p class="small">Excluir a conta apaga <b>para sempre</b> seus orçamentos, filamentos, impressoras e configurações. Baixe um backup antes, se quiser guardar algo.</p>
+      <form data-form="excluir" class="row" novalidate><div><label for="a-del">Para confirmar, digite EXCLUIR</label><input id="a-del" name="confirma" autocomplete="off"></div>
       <button class="btn danger" type="submit">Excluir conta</button></form></div>`;
   },
 
@@ -683,8 +693,12 @@ const views = {
     if (!S.admin) { carregarAdmin(); return '<p class="muted">Carregando…</p>'; }
     const { stats: st, users, invites, feedback } = S.admin;
     return `<div class="main-head"><h1>Administração</h1><button class="btn ghost sm" data-action="admin-reload">Atualizar</button></div>
-    <div class="stats">${[['usuarios', 'usuários'], ['beta', 'beta testers'], ['pro', 'com Pro'], ['suspensos', 'suspensos'], ['calculos', 'cálculos'], ['feedbacks', 'feedbacks']]
-      .map(([k, l]) => `<div class="stat"><div class="v">${Number(st[k]) || 0}</div><div class="l">${l}</div></div>`).join('')}</div>
+    ${(() => { // KPIs contados das mesmas listas exibidas abaixo, para não divergir das tabelas
+      const hojeS = hoje(), proAtivo = u => u.plan === 'pro' && (!u.plan_expires_at || u.plan_expires_at.slice(0, 10) >= hojeS);
+      const k = [[users.length, 'usuários'], [users.filter(u => u.is_beta).length, 'beta testers'], [users.filter(proAtivo).length, 'com Pro ativo'],
+        [users.filter(u => u.status === 'suspended').length, 'suspensos'], [invites.filter(i => i.uses_left > 0).length, 'convites com uso'],
+        [users.reduce((t, u) => t + (Number(u.calculos) || 0), 0), 'cálculos'], [feedback.length, 'feedbacks']];
+      return `<div class="stats">${k.map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>`; })()}
     <form data-form="admin-config" class="card row" novalidate>
       <div><label><input type="checkbox" name="invite_only"${st.config.invite_only ? ' checked' : ''}>Cadastro só com convite</label></div>
       <div><label for="ad-max">Limite de usuários <span class="hint">Vazio = sem limite.</span></label><input id="ad-max" name="max_users" type="number" min="0" step="1" value="${st.config.max_users ?? ''}"></div>
@@ -701,7 +715,7 @@ const views = {
     <div class="card"><h3>Usuários</h3><div class="table-wrap"><table><thead><tr><th>E-mail</th><th>Desde</th><th class="num">Cálculos</th><th>Plano</th><th>Pro até</th><th>Beta</th><th>Status</th><th></th></tr></thead><tbody>
       ${users.map(u => `<tr data-user="${esc(u.id)}"><td>${esc(u.email)}${u.is_admin ? ' <span class="badge">admin</span>' : ''}</td><td>${fmtData(u.created_at)}</td><td class="num">${u.calculos}</td>
         <td><select name="plan" aria-label="Plano"><option value="free"${u.plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${u.plan === 'pro' ? ' selected' : ''}>Pro</option></select></td>
-        <td><input name="expires" type="date" aria-label="Pro até" value="${u.plan_expires_at ? u.plan_expires_at.slice(0, 10) : ''}"></td>
+        <td><input name="expires" type="date" aria-label="Pro até" value="${u.plan_expires_at ? u.plan_expires_at.slice(0, 10) : ''}">${u.plan_expires_at ? '' : '<span class="small muted sem-exp">Sem expiração</span>'}</td>
         <td><input name="beta" type="checkbox" aria-label="Beta"${u.is_beta ? ' checked' : ''}></td>
         <td><select name="status" aria-label="Status"><option value="active"${u.status === 'active' ? ' selected' : ''}>Ativo</option><option value="suspended"${u.status === 'suspended' ? ' selected' : ''}>Suspenso</option></select></td>
         <td><button class="btn sm" data-action="admin-save" data-id="${esc(u.id)}">Salvar</button></td></tr>`).join('')}</tbody></table></div></div>
@@ -949,7 +963,9 @@ const CRUD = {
       ['nome', 'Nome', 'text', 'Bambu Lab A1', 80], ['potencia', 'Potência média (W)', 'num', '95', 0, 'Consumo médio imprimindo, não o pico da fonte.'],
       ['valor_aquisicao', 'Valor pago (R$)', 'num', '3500'], ['vida_util', 'Vida útil estimada (horas)', 'num', '8000', 0, 'Base do rateio da depreciação.'],
       ['manutencao_mensal', 'Manutenção por mês (R$)', 'num', '50'], ['horas_mes', 'Horas imprimindo por mês', 'num', '180']],
-    col: i => `${i.potencia} W · ${fmtR(E.custoHoraImpressora(impE(i)).total)}/h de máquina` },
+    col: i => { const h = E.custoHoraImpressora(impE(i)), en = (+i.potencia || 0) / 1000 * (cfg().precoKWh || 0);
+      return `${i.potencia} W · energia ${fmtR(en)} + depreciação ${fmtR(h.dep)} + manutenção ${fmtR(h.man)} por hora`; },
+    destaque: i => `${fmtR(E.custoHoraImpressora(impE(i)).total + (+i.potencia || 0) / 1000 * (cfg().precoKWh || 0))}/h` },
 };
 const lista = t => t === 'materials' ? S.materials : S.printers;
 // shortcut: compras ficam em user_settings.config (limite de 200 e dos 32 KB do jsonb); tabela própria quando houver relatórios de compras.
@@ -975,12 +991,12 @@ function crudView(t) {
   const C = CRUD[t], rows = lista(t), ed = S.editRow && S.editRow.t === t ? S.editRow.row : null;
   return `<div class="main-head"><h1>${C.titulo}</h1></div>
     ${isPro() ? '' : alerta(`Plano Free: até ${LIM[t]} ${t === 'materials' ? 'materiais' : 'impressora'} (${rows.length} usados).`, 'info')}
-    <div class="card">${rows.length ? `<div class="table-wrap"><table><tbody>${rows.map(r => `<tr><td><b>${esc(r.nome)}</b>${r.tipo ? ' <span class="badge">' + esc(r.tipo) + '</span>' : ''}<br><span class="small muted">${C.col(r)}</span></td>
+    <div class="card">${rows.length ? `<div class="table-wrap"><table><tbody>${rows.map(r => `<tr><td><b>${esc(r.nome)}</b>${r.tipo ? ' <span class="badge">' + esc(r.tipo) + '</span>' : ''}${C.destaque ? ` <span class="badge neutro" title="Custo por hora de máquina">${C.destaque(r)}</span>` : ''}<br><span class="small muted">${C.col(r)}</span></td>
       <td class="num"><button class="btn ghost sm" data-action="crud-edit" data-t="${t}" data-id="${esc(r.id)}">Editar</button> <button class="btn ghost sm" data-action="crud-rm" data-t="${t}" data-id="${esc(r.id)}">Excluir</button></td></tr>`).join('')}</tbody></table></div>`
       : `<p class="muted">Nenhum(a) ${C.singular} cadastrado(a).</p>`}</div>
     <form data-form="crud" data-t="${t}" class="card" novalidate><h3>${ed ? 'Editar' : 'Adicionar'} ${C.singular}</h3>
       <div class="grid g3">${C.fields.map(([k, l, ty, ph, max, hint]) => `<div><label for="f-${k}">${l}${hint ? `<span class="hint">${hint}</span>` : ''}</label>
-        <input id="f-${k}" name="${k}" ${ty === 'num' ? 'type="number" min="0" step="0.01" inputmode="decimal"' : `maxlength="${max}"`} placeholder="${esc(ph)}" value="${ed ? esc(ed[k]) : ''}"></div>`).join('')}</div>
+        <input id="f-${k}" name="${k}" ${ty === 'num' ? 'type="number" min="0" step="0.01" inputmode="decimal"' : `maxlength="${max}"`} placeholder="${ph ? 'ex.: ' + esc(ph) : ''}" value="${ed ? esc(ed[k]) : ''}"></div>`).join('')}</div>
       <div class="row"><button class="btn" type="submit">${ed ? 'Salvar alterações' : 'Adicionar'}</button>${ed ? '<button type="button" class="btn ghost" data-action="crud-cancel">Cancelar</button>' : ''}</div></form>`;
 }
 
@@ -1120,6 +1136,12 @@ const actions = {
     const d = S.draft, r = calcular(d); el.innerHTML = tabelaComparacao(d, r.categorias.ecommerce, canais().filter(ch => E.faixasDoCanal(ch).some(f => f.comissao > 0 || f.taxaFixa > 0))); pintar(); rotular(el);
     el.querySelector(`[data-col="${col}"]`)?.focus();
   },
+  'usar-imp-padrao'() {
+    const i = S.printers.find(x => x.id === S.settings.impressoraPadraoId) || S.printers[0]; if (!i) return;
+    const set = (k, v) => { const el = document.getElementById('p-' + k); if (el && v != null) el.value = v; };
+    set('potenciaPadraoW', i.potencia); set('valorImpressoraPadrao', i.valor_aquisicao); set('vidaUtilPadrao', i.vida_util); set('manutencaoMensalPadrao', i.manutencao_mensal); set('horasMesPadrao', i.horas_mes);
+    toast(`Dados de ${i.nome} preenchidos. Clique em "Salvar margens e impostos" para gravar.`);
+  },
   'aj-reset'() { S.draft.precoAjuste = null; S.sujo = true; renderResultado(); guardarRascunho(); },
   deck(b) {
     const d = S.draft, k = b.dataset.canal;
@@ -1177,7 +1199,7 @@ async function importarBackup(file) {
   const falha = m => { progresso(m, null); toast(m); }; // fica escrita na tela; não passa pelo tradutor de erros
   if (file.size > 3e6) return falha('Arquivo grande demais para um backup (máx. 3 MB).');
   progresso('Lendo o arquivo…', 5);
-  let b; try { b = JSON.parse(await file.text()); } catch { return falha('Arquivo inválido: não é um JSON.'); }
+  let b; try { b = JSON.parse(await file.text()); } catch { return falha('Arquivo inválido: não é um arquivo de backup (.json) legível.'); }
   if (b && !b.app && Array.isArray(b.materiais) && Array.isArray(b.pedidos)) b = doAppOriginal(b);
   if (b?.app !== '028labs-maker' || !Array.isArray(b.materials) || !Array.isArray(b.printers) || !Array.isArray(b.calculations)) return falha('Este arquivo não é um backup do MakerLab nem uma exportação da calculadora 028Labs.');
   if (!confirm(`Importar ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s)? As configurações atuais serão substituídas.`)) return progresso('', null);
@@ -1371,6 +1393,7 @@ view.addEventListener('click', e => { // seções recolhíveis: lembra quais o m
   setTimeout(() => { const f = new Set(fechadas()); det.open ? f.delete(det.dataset.sec) : f.add(det.dataset.sec); try { localStorage.setItem(SEC_KEY, JSON.stringify([...f])); } catch { /* sem armazenamento */ } });
 });
 document.addEventListener('click', e => document.querySelectorAll('details.menu-acoes[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.menu button')) m.open = false; }));
+view.addEventListener('toggle', e => { if (e.target.classList?.contains('sec-cfg')) (S.secCfg ||= new Set(['margens']))[e.target.open ? 'add' : 'delete'](e.target.dataset.sec); }, true); // seções abertas continuam abertas ao salvar
 view.addEventListener('toggle', e => { if (e.target.classList?.contains('det-custos')) S.detAberto = e.target.open; }, true); // lembra aberto/fechado entre recálculos
 const valAjuste = el => num(el.dataset.vals.split(' ')[Math.round(num(el.value))]);
 const draftAjuste = el => ({ ...S.draft, precoAjuste: { categoria: el.dataset.cat, unit: valAjuste(el) }, categoriaVenda: el.dataset.cat === 'ecommerce' ? 'ecommerce' : 'social' });

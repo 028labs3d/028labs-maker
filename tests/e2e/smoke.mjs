@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'); // Playwright já instalado no ambiente (ou: npm i -D playwright)
+// Custos e margens usa seções recolhíveis: abre todas antes de interagir (o app lembra as abertas)
+const abrirCfg = async page => { await page.waitForSelector('details.sec-cfg', { state: 'attached' }); await page.evaluate(() => document.querySelectorAll('details.sec-cfg').forEach(d => { d.open = true; })); await page.waitForTimeout(50); };
 
 const root = path.resolve('public');
 const csp = fs.readFileSync(path.join(root, '_headers'), 'utf8').match(/Content-Security-Policy: (.*)/)[1].replace(/https:\/\/\*\.supabase\.co/, 'https://*.supabase.co http://127.0.0.1:*');
@@ -266,7 +268,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.click('.main-head [data-action=novo]'); await page.waitForTimeout(150);
   check(dialogo.includes('não salvas') && await page.inputValue('#c-nome') === 'P2', 'P2: avisa alterações não salvas antes de trocar de orçamento');
   // configurações: soma, faixas e cor do canal
-  await page.goto(base + '/app.html#/config');
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page);
   check((await page.textContent('#view')).includes('Soma atual'), 'P2: configurações mostram a soma dos percentuais');
   await page.click('[data-action=editar-canal][data-id=canal-mercadolivre]');
   for (let i = 0; i < 5; i++) await page.fill(`[name=com-${i}]`, '10');
@@ -293,7 +295,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.click('.menu-acoes > summary >> nth=0'); await page.click('.menu [data-action=pdf][data-id] >> nth=0');
   const pdfT = await page.textContent('#print-area');
   check(pdfT.includes('Loja Teste 3D') && pdfT.includes('(27) 99999-0000') && pdfT.includes('10 dias') && await page.locator('#print-area .pdf-tab tbody tr').count() === 1, 'Orçamento: PDF com nome, contato, tabela e validade');
-  await page.goto(base + '/app.html#/config');
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page);
   await page.click('[data-action=editar-canal][data-id=canal-mercadolivre-premium]');
   await page.fill('#f-fretea', '79'); await page.fill('#f-fretev', '19.9');
   await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
@@ -301,6 +303,15 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(prem?.freteVendedor === 19.9 && prem?.freteAPartir === 79 && prem?.comissao === 0.17, 'ML: envio padrão do canal é salvo no Premium');
   // admin: copiar link de convite
   await page.goto(base + '/app.html#/admin'); await page.click('[data-action=copiar-convite]'); await page.waitForTimeout(200);
+  { const tAdm = await page.textContent('#view'), nUsers = await page.locator('tr[data-user]').count(), nInv = await page.locator('[data-action=copiar-convite]').count();
+    const kpi = async l => +(await page.locator('.stat', { hasText: l }).first().locator('.v').textContent());
+    check(await kpi('usuários') === nUsers && await kpi('convites com uso') === nInv && (tAdm.includes('Sem expiração') || !(await page.locator('input[name=expires]').evaluateAll(xs => xs.some(x => !x.value)))), 'Admin: KPIs batem com as tabelas e "Sem expiração" quando Pro até está vazio'); }
+  await page.goto(base + '/app.html#/impressoras'); await page.waitForTimeout(150);
+  check(/R\$ [\d,.]+\/h/.test((await page.textContent('#view')).replace(/\u00a0/g, ' ')), 'Impressoras: custo por hora ao lado do nome');
+  await page.goto(base + '/app.html#/conta'); await page.waitForTimeout(150);
+  check(await page.locator('.zona-perigo form[data-form=excluir]').count() === 1 && (await page.textContent('#view')).includes('Somados'), 'Conta: importar explica somados × substituídas; excluir conta isolado na zona de perigo');
+  await page.goto(base + '/app.html#/config'); await page.waitForTimeout(150);
+  check(await page.locator('details.sec-cfg').count() === 4 && await page.locator('details.sec-cfg[open]').count() >= 1, 'Custos e margens: seções recolhíveis (Negócio, Margens e impostos, Canais, Embalagens)');
   check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/auth?convite=ABC123', 'P2: admin copia o link de convite');
   // sem internet
   await ctx.setOffline(true); await page.waitForTimeout(100);
@@ -369,7 +380,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-qtd', '10'); await page.waitForTimeout(150);
   check(!(await txt('#calc-result')).includes('não fecha kits'), 'Auditoria: quantidade múltipla do kit libera');
   const precoCnpj = await anuncio();
-  await page.goto(base + '/app.html#/config');
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page);
   await page.fill('#p-percMargemMinimaMarketplace', '30'); await page.fill('#p-percMargemMarketplace', '25');
   await page.click('form[data-form=params] [type=submit]');
   check(await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => t.textContent.includes('Marketplace: a margem mínima')), null, { timeout: 3000 }).then(() => true, () => false), 'Auditoria: margem mínima do marketplace acima da desejada é bloqueada');
@@ -378,14 +389,14 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(patches.filter(p => p.table === 'user_settings').pop()?.row.config.perfilShopee === 'cpf450', 'Auditoria: perfil de vendedor da Shopee é salvo');
   await page.goto(base + '/app.html#/calc'); await page.waitForTimeout(150);
   check(await anuncio() !== precoCnpj && (await txt('.resumo-card')).match(/\+ R\$ (7,50|19,00|23,00|29,00)/), 'Auditoria: CPF acima de 450 pedidos soma R$ 3 por item na Shopee');
-  await page.goto(base + '/app.html#/config'); await page.selectOption('#p-perfil', 'cnpj'); await page.click('form[data-form=params] [type=submit]'); await page.waitForTimeout(300);
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page); await page.selectOption('#p-perfil', 'cnpj'); await page.click('form[data-form=params] [type=submit]'); await page.waitForTimeout(300);
   await page.click('[data-action=editar-canal][data-id=canal-shopee]');
   await page.fill('#f-fretev', '10'); await page.selectOption('#f-freteu', 'pedido');
   await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
   await page.goto(base + '/app.html#/calc'); await page.waitForTimeout(150);
   const detP = await txt('#det-preco');
   check(await anuncio() !== precoCnpj && detP.includes('Envio pago por você (por pedido)') && detP.includes('R$ 10,00') && detP.includes('Valor líquido após taxas'), 'Auditoria: envio por pedido entra uma vez, separado da tarifa');
-  await page.goto(base + '/app.html#/config'); await page.click('[data-action=editar-canal][data-id=canal-shopee]');
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page); await page.click('[data-action=editar-canal][data-id=canal-shopee]');
   await page.fill('#f-fretev', ''); await page.selectOption('#f-freteu', 'anuncio'); await page.click('#form-faixas [type=submit]'); await page.waitForTimeout(300);
   await page.goto(base + '/app.html#/calc'); await page.waitForTimeout(150);
   await page.fill('#c-qtd', qAntes); await page.fill('#c-kit', kAntes);
@@ -400,7 +411,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const st = patches.filter(p => p.table === 'user_settings').pop()?.row.config;
   const atual = patches.filter(p => p.table === 'materials').pop()?.row;
   check(st?.compras?.[0]?.fornecedor === 'Loja X' && atual?.preco_rolo === 130 && (await page.textContent('#view')).replace(/\u00a0/g, ' ').includes('R$ 130,00'), 'P3: compra registrada atualiza o preço do filamento');
-  await page.goto(base + '/app.html#/config');
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page);
   check(await page.locator('#p-potenciaPadraoW').count() === 1 && await page.locator('#n-imp').count() === 1, 'P3: impressora de referência e padrão editáveis');
   await page.goto(base + '/app.html#/feedback'); await page.waitForSelector('text=Mensagem antiga minha');
   check(true, 'P3: feedback mostra as mensagens já enviadas');
@@ -455,7 +466,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   // Configuração rápida, parâmetros agrupados e painel do negócio
   const tx = async sel => (await page.textContent(sel)).replace(/\u00a0/g, ' ');
   const wizNext = () => page.click('form[data-form=wiz] [type=submit]');
-  await page.goto(base + '/app.html#/config'); await page.waitForTimeout(150);
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page); await page.waitForTimeout(150);
   check(await page.locator('form[data-form=params] fieldset.grupo').count() === 5, 'Config: parâmetros organizados em 5 grupos');
   const mkAntes = await page.textContent('#mk-live');
   await page.fill('#p-percMargem', '50'); await page.waitForTimeout(50);
@@ -508,7 +519,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
     expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
   let achou = 0;
   await page.goto(base + '/app.html#/historico'); await page.click('[data-action=abrir]'); await page.waitForSelector('#calc-form'); achou += await page.locator('#pwn').count();
-  await page.goto(base + '/app.html#/config'); await page.waitForSelector('#p-precoKWh'); achou += await page.locator('#pwn').count();
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page); await page.waitForSelector('#p-precoKWh'); achou += await page.locator('#pwn').count();
   await page.goto(base + '/app.html#/materiais'); await page.waitForSelector('[data-form=compra]'); achou += await page.locator('#pwn').count();
   check(achou === 0 && erros.length === 0, `segurança: números forjados no orçamento, nas configurações e nas compras não viram HTML${erros.length ? ': ' + erros.join(' | ') : ''}`);
   db.calculations = calcsAntes; db.user_settings = settingsAntes;
@@ -523,7 +534,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.goto(base + '/auth.html');
   await page.evaluate(uid => localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer',
     expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
-  await page.goto(base + '/app.html#/config'); await page.waitForSelector('[data-action=editar-canal]');
+  await page.goto(base + '/app.html#/config'); await abrirCfg(page); await page.waitForSelector('[data-action=editar-canal]');
   const tab = await page.textContent('#view');
   check(tab.includes('Mercado Livre Clássico') && tab.includes('Mercado Livre Premium') && tab.includes('16,0%') && tab.includes('TikTok Shop') && await page.locator('[data-action=editar-canal]').count() === 4, 'ML: canais antigos viram Clássico (taxas preservadas) + Premium, e ganham o TikTok Shop');
   db.user_settings = antes; await ctx.close();
