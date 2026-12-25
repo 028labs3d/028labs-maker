@@ -134,3 +134,11 @@ Os dois últimos entram como custo fixo do marketplace.
 - **Venda direta num cartão**: preço cheio ou de negociação por um seletor. As categorias salvas continuam `social` e `minima`.
 - **Resumo do preço**: preço de vitrine em destaque, preço calculado (antes do ,90) abaixo, custo × lucro, cada taxa, total de taxas, valor líquido.
 - **Para decidir**: margem × meta, lucro por hora de máquina, equilíbrio (lucro zero, busca binária sobre o mesmo cálculo), piso, quanto cada R$1 de desconto tira do lucro (1 − impostos − operação − comissão − tarifa %).
+
+# Vendas lançadas e estoque (dez/2026)
+
+- **Botão Vender** no Histórico: cada venda de um orçamento ou lote é lançada separadamente, com data, peças, valor recebido, canal, cliente e outros custos. As vendas ficam em `input.vendas` do próprio orçamento, então não precisa de migração. O limite é de 100 vendas por lote, por causa do jsonb de 32 KB.
+- **Status "Em estoque"**: para um lote produzido para a própria loja. As peças ainda não vendidas aparecem no Painel como estoque, com o custo parado.
+- **Lucro estimado de cada venda**: valor × (1 − impostos − operação − comissão − tarifa % − ads) − tarifa fixa × peças − custo de produção das peças − outros custos. As taxas são as do canal no preço por peça e ficam gravadas no lançamento; mudar as taxas depois não reescreve vendas antigas.
+- **Painel**: uma venda lançada conta na data dela. Um orçamento aprovado sem vendas lançadas continua contando como uma venda do pedido inteiro, como antes. Assim nada é contado duas vezes.
+- Lançar a primeira venda de um orçamento em aberto o aprova e trava o preço. A quantidade não pode ficar menor que o total já vendido.

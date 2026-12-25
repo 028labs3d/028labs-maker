@@ -56,25 +56,48 @@ export const STATUS_VENDA = ['Aprovado', 'Em produção', 'Finalizado', 'Entregu
 const statusDe = c => c.input?.status || 'Orçamento';
 const dataDe = c => c.input?.data || String(c.created_at || '').slice(0, 10);
 
+// Vendas lançadas uma a uma (input.vendas). Lucro estimado na hora do lançamento:
+// valor − valor × (impostos + operação + comissão %) − tarifa fixa por peça − custo de produção das peças.
+export function lucroVenda({ valor, qtd, custoUnit, pct = 0, fixaPorPeca = 0 }) {
+  return valor * (1 - pct) - fixaPorPeca * qtd - custoUnit * qtd;
+}
+export const vendasDe = c => Array.isArray(c.input?.vendas) ? c.input.vendas : [];
+export function estoqueDe(c) {
+  const vendidas = vendasDe(c).reduce((s, v) => s + (+v.qtd || 0), 0);
+  return { vendidas, restante: Math.max(0, (+c.quantidade || 0) - vendidas) };
+}
+// Cada venda vira um evento; orçamento aprovado sem vendas lançadas conta como uma venda do pedido inteiro.
+function eventos(calcs) {
+  return calcs.flatMap(c => vendasDe(c).length
+    ? vendasDe(c).map(v => ({ nome: c.nome, data: v.data, preco: +v.valor || 0, lucro: +v.lucro || 0, qtd: +v.qtd || 0, categoria: v.canal === 'direta' ? 'social' : 'ecommerce' }))
+    : STATUS_VENDA.includes(statusDe(c)) ? [{ nome: c.nome, data: dataDe(c), preco: +c.preco || 0, lucro: +c.lucro || 0, qtd: +c.quantidade || 0, categoria: c.categoria }] : []);
+}
+
 // indicadores dos orçamentos salvos; hoje = 'AAAA-MM-DD'
 export function painel(calcs, hoje) {
-  const vendas = calcs.filter(c => STATUS_VENDA.includes(statusDe(c)));
-  const abertos = calcs.filter(c => statusDe(c) === 'Orçamento');
-  const cancelados = calcs.filter(c => statusDe(c) === 'Cancelado');
+  const vendas = eventos(calcs);
+  const vendeu = c => vendasDe(c).length || STATUS_VENDA.includes(statusDe(c));
+  const abertos = calcs.filter(c => statusDe(c) === 'Orçamento' && !vendeu(c));
+  const cancelados = calcs.filter(c => statusDe(c) === 'Cancelado' && !vendeu(c));
   const soma = (l, k) => l.reduce((s, c) => s + (+c[k] || 0), 0);
+  // estoque: produção marcada "Em estoque" ou com vendas lançadas, menos o que já saiu
+  const lotes = calcs.filter(c => statusDe(c) === 'Em estoque' || vendasDe(c).length);
+  const estoque = lotes.reduce((s, c) => s + estoqueDe(c).restante, 0);
+  const custoEstoque = lotes.reduce((s, c) => s + estoqueDe(c).restante * ((+c.custo_total || 0) / (+c.quantidade || 1)), 0);
   const faturamento = soma(vendas, 'preco'), lucro = soma(vendas, 'lucro');
   const [a, m] = hoje.split('-').map(Number);
   const meses = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(a, m - 6 + i, 1)); return d.toISOString().slice(0, 7); })
-    .map(mes => { const l = vendas.filter(c => dataDe(c).startsWith(mes)); return { mes, faturamento: soma(l, 'preco'), lucro: soma(l, 'lucro'), n: l.length }; });
+    .map(mes => { const l = vendas.filter(c => String(c.data).startsWith(mes)); return { mes, faturamento: soma(l, 'preco'), lucro: soma(l, 'lucro'), n: l.length }; });
   const porCategoria = ['social', 'minima', 'ecommerce'].map(cat => { const l = vendas.filter(c => c.categoria === cat); const f = soma(l, 'preco');
     return { cat, n: l.length, faturamento: f, lucro: soma(l, 'lucro'), margem: f > 0 ? soma(l, 'lucro') / f : null }; });
   const prod = {};
-  vendas.forEach(c => { const p = prod[c.nome] ||= { nome: c.nome, lucro: 0, n: 0 }; p.lucro += +c.lucro || 0; p.n += +c.quantidade || 0; });
+  vendas.forEach(c => { const p = prod[c.nome] ||= { nome: c.nome, lucro: 0, n: 0 }; p.lucro += c.lucro; p.n += c.qtd; });
   const limite = new Date(Date.parse(hoje + 'T00:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
   const parados = abertos.filter(c => dataDe(c) < limite);
-  const decididos = vendas.length + cancelados.length;
+  const decididos = calcs.filter(vendeu).length + cancelados.length;
   return { vendas: vendas.length, faturamento, lucro, margem: faturamento > 0 ? lucro / faturamento : null,
-    ticket: vendas.length ? faturamento / vendas.length : 0, conversao: decididos ? vendas.length / decididos : null,
+    ticket: vendas.length ? faturamento / vendas.length : 0, conversao: decididos ? calcs.filter(vendeu).length / decididos : null,
+    estoque, custoEstoque, pecasVendidas: soma(vendas, 'qtd'),
     abertos: abertos.length, valorAberto: soma(abertos, 'preco'), parados: parados.length, valorParado: soma(parados, 'preco'),
     meses, porCategoria, top: Object.values(prod).sort((x, y) => y.lucro - x.lucro).slice(0, 5) };
 }
@@ -91,6 +114,7 @@ export function dicas(p, cfg) {
   if (mk && fDir > 0 && mk.margem < lDir / fDir - 0.05) out.push(`No marketplace sua margem média é ${pct(mk.margem)}, contra ${pct(lDir / fDir)} nas vendas diretas. Vale levar clientes recorrentes para o WhatsApp.`);
   if (p.parados) out.push(`${p.parados} orçamento(s) sem resposta há mais de 7 dias (${brl(p.valorParado)}). Um lembrete no WhatsApp costuma destravar.`);
   if (p.conversao != null && p.vendas + 0 >= 3 && p.conversao < 0.3) out.push(`Só ${pct(p.conversao)} dos orçamentos decididos viraram venda. Reveja o prazo, o preço ou a forma de apresentar o orçamento.`);
+  if (p.estoque > 0) out.push(`${p.estoque} peça(s) em estoque (${brl(p.custoEstoque)} de custo parado). Vale divulgar ou montar kits.`);
   if (p.top[0]?.lucro > 0) out.push(`Seu produto mais lucrativo é "${p.top[0].nome}" (${brl(p.top[0].lucro)} de lucro). Divulgue mais ou crie variações dele.`);
   return out;
 }

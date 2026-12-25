@@ -174,6 +174,24 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.click('#hist-tabela [data-action=duplicar]'); await page.waitForSelector('#c-nome');
   check(await page.inputValue('#c-nome') === 'Vaso teste' && await page.inputValue('#c-status') === 'Orçamento' && (await page.textContent('.main-head h1')) === 'Novo orçamento', `[${vp.nome}] duplicar abre cópia como novo orçamento`);
   await page.goto(base + '/app.html#/historico');
+  // Vendas lançadas uma a uma: a quantidade do lote vira estoque
+  await page.locator('#hist-tabela tr', { hasText: 'Vaso teste' }).first().locator('[data-action=vender]').click(); await page.waitForSelector('#form-venda');
+  const qMax = +(await page.getAttribute('#v-qtd', 'max'));
+  await page.fill('#v-qtd', String(qMax + 1)); await page.fill('#v-valor', '30'); await page.click('#form-venda [type=submit]');
+  await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Só restam'));
+  await page.fill('#v-qtd', '1'); await page.fill('#v-valor', '30'); await page.fill('#v-extra', '2'); await page.click('#form-venda [type=submit]');
+  await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Venda lançada'));
+  const pv = patches.filter(p => p.table === 'calculations').pop()?.row.input;
+  check(pv?.vendas?.length === 1 && pv.vendas[0].qtd === 1 && pv.vendas[0].valor === 30 && pv.vendas[0].extra === 2 && typeof pv.vendas[0].lucro === 'number' && pv.status === 'Aprovado' && pv.cliente === 'Ana Cliente', `[${vp.nome}] venda lançada com quantidade, valor, custos e lucro; o orçamento continua com cliente e status`);
+  check((await page.textContent('#form-venda')).includes(`vendidas 1 · em estoque ${qMax - 1}`) || qMax === 1, `[${vp.nome}] lote mostra vendidas e estoque`);
+  await page.goto(base + '/app.html#/');
+  // no celular o orçamento aprovado do teste anterior também conta (pedido inteiro, sem vendas lançadas)
+  check((await page.textContent('main')).replace(/\u00a0/g, ' ').includes(vp.nome === 'celular' ? `2 vendas, ${1 + qMax} peças` : '1 venda, 1 peça'), `[${vp.nome}] painel conta a venda lançada`);
+  await page.goto(base + '/app.html#/historico'); await page.locator('#hist-tabela tr', { hasText: 'Vaso teste' }).first().locator('[data-action=vender]').click();
+  await page.evaluate(() => { window._cf = window.confirm; window.confirm = () => true; }); await page.click('[data-action=rm-venda]');
+  await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Venda excluída'));
+  check(patches.filter(p => p.table === 'calculations').pop()?.row.input.vendas.length === 0, `[${vp.nome}] excluir venda lançada`);
+  await page.evaluate(() => { window.confirm = window._cf; }); await page.click('[data-action=fechar-venda]');
   if (vp.nome === 'celular') check(await page.locator('#hist-tabela td[data-label=Produto]').count() > 0 && !(await page.locator('#hist-tabela thead').isVisible()), '[celular] histórico em cartões (cada célula com o nome da coluna)');
   const largApp = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   check(largApp, `[${vp.nome}] painel sem rolagem horizontal da página`);

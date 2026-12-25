@@ -61,3 +61,23 @@ test('degrau: R$79,99 na Shopee lucra mais que R$84,90; nada a sugerir longe do 
   const k = N.degrau(E.computePricing(60, E.cfgMarketplace(E.DEFAULT_CONFIG), f, 2).breakdown, f, 84.9, 2);
   assert.equal(k.preco, 79.99);                                  // com 2 anúncios, o preço continua por anúncio
 });
+
+test('vendas lançadas: cada venda conta na data dela, sobra vira estoque, sem contar o lote duas vezes', () => {
+  const lote = { nome: 'Chaveiro', quantidade: 20, categoria: 'social', preco: 200, lucro: 80, custo_total: 60, created_at: '2026-11-01T00:00:00Z',
+    input: { status: 'Em estoque', data: '2026-11-01', vendas: [
+      { id: 'a', data: '2026-11-10', qtd: 5, valor: 50, canal: 'direta', lucro: N.lucroVenda({ valor: 50, qtd: 5, custoUnit: 3, pct: 0.13 }) },
+      { id: 'b', data: '2026-12-02', qtd: 3, valor: 45, canal: 'canal-shopee', lucro: N.lucroVenda({ valor: 45, qtd: 3, custoUnit: 3, pct: 0.33, fixaPorPeca: 4.5 }) }] } };
+  assert.ok(Math.abs(lote.input.vendas[0].lucro - (50 * 0.87 - 15)) < 1e-9);
+  assert.ok(Math.abs(lote.input.vendas[1].lucro - (45 * 0.67 - 13.5 - 9)) < 1e-9);
+  assert.deepEqual(N.estoqueDe(lote), { vendidas: 8, restante: 12 });
+  const p = N.painel([lote], '2026-12-25');
+  assert.equal(p.vendas, 2); assert.equal(p.faturamento, 95); assert.equal(p.pecasVendidas, 8);
+  assert.equal(p.meses[4].faturamento, 50); assert.equal(p.meses[5].faturamento, 45);
+  assert.equal(p.estoque, 12); assert.ok(Math.abs(p.custoEstoque - 36) < 1e-9);
+  assert.equal(p.porCategoria.find(x => x.cat === 'ecommerce').n, 1);
+  assert.equal(p.abertos, 0); assert.equal(p.conversao, 1);
+  assert.ok(N.dicas(p, E.DEFAULT_CONFIG).some(x => x.includes('12 peça(s) em estoque')));
+  // lote produzido sem nenhuma venda ainda: tudo em estoque, nada faturado
+  const p2 = N.painel([{ ...lote, input: { status: 'Em estoque', data: '2026-12-01' } }], '2026-12-25');
+  assert.equal(p2.estoque, 20); assert.equal(p2.faturamento, 0);
+});

@@ -9,8 +9,8 @@ const view = document.getElementById('view');
 const LIM = { calculations: 10, materials: 3, printers: 1 };   // espelho dos limites do banco (só para exibição)
 const NOME_CAT = { social: 'Redes sociais', minima: 'Preço mínimo', ecommerce: 'Marketplace' };
 // shortcut: cliente/data/status/observações/preço travado vivem em calculations.input (jsonb), sem coluna própria; filtrar por status no banco ou fazer relatórios exige promover a coluna (migração 002).
-const STATUS = ['Orçamento', 'Aprovado', 'Em produção', 'Finalizado', 'Entregue', 'Cancelado'];
-const STATUS_TRAVA = ['Aprovado', 'Em produção', 'Finalizado', 'Entregue']; // a partir daqui o preço combinado não muda mais
+const STATUS = ['Orçamento', 'Aprovado', 'Em produção', 'Finalizado', 'Em estoque', 'Entregue', 'Cancelado'];
+const STATUS_TRAVA = ['Aprovado', 'Em produção', 'Finalizado', 'Em estoque', 'Entregue']; // a partir daqui o preço combinado não muda mais ('Em estoque' = lote produzido para vender aos poucos)
 const hoje = () => new Date().toISOString().slice(0, 10);
 const horasTotais = d => num(d.dias) * 24 + num(d.horas) + num(d.minutos) / 60;
 const fmtH = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
@@ -178,6 +178,9 @@ function normalizeDraft(d) {
   x.extrasItens = Array.isArray(x.extrasItens) ? x.extrasItens : [];
   if (!Object.hasOwn(NOME_CAT, x.categoriaVenda)) x.categoriaVenda = 'social';
   if (!STATUS.includes(x.status)) x.status = 'Orçamento';
+  x.vendas = (Array.isArray(x.vendas) ? x.vendas : []).filter(v => v && typeof v === 'object').slice(0, 100).map(v => ({ id: String(v.id || uid()).slice(0, 20),
+    data: /^\d{4}-\d{2}-\d{2}$/.test(v.data) ? v.data : hoje(), qtd: Math.max(1, Math.floor(num(v.qtd))) || 1, valor: num(v.valor), lucro: num(v.lucro), extra: num(v.extra),
+    canal: String(v.canal || 'direta').slice(0, 60), canalNome: String(v.canalNome || '').slice(0, 40), cliente: String(v.cliente || '').slice(0, 80) }));
   // O rascunho vem do localStorage, do banco ou de um backup importado: números viram números antes de ir para o HTML.
   ['dias', 'horas', 'minutos', 'maoObraValor', 'descontoComercial', 'freteCliente', 'freteVendedor', 'acrescimoPeca', 'capacidadeFornada', 'pesoFornadaParcialOverride', 'tempoFornadaParcial'].forEach(k => { x[k] = num(x[k]); });
   ['quantidade', 'pecasPorAnuncio', 'pecasPorKitSocial'].forEach(k => { x[k] = Math.max(1, Math.floor(num(x[k]))) || 1; });
@@ -210,6 +213,8 @@ function errosCalc(d, r) {
   if (!d.materiaisItens.some(it => it.materialId && it.peso > 0)) e.push('Informe pelo menos um filamento com o peso usado.');
   if (!(horasTotais(d) > 0)) e.push('Informe o tempo de impressão.');
   if (d.usaLote && !(d.capacidadeFornada > 0)) e.push('Informe quantas peças cabem em uma fornada.');
+  const vendidas = (d.vendas || []).reduce((s, v) => s + v.qtd, 0);
+  if (d.quantidade < vendidas) e.push(`Já foram lançadas vendas de ${vendidas} peça(s) deste lote: a quantidade não pode ser menor que isso.`);
   const ecR = r.categorias.ecommerce;
   if (d.categoriaVenda === 'ecommerce') {
     if (E.somaPercentuais(E.cfgMarketplace(cfg()), maiorCom(canais().find(x => x.id === d.canalVendaId))) >= 1 || !ecR.pricing.pisoValido) e.push('Com as taxas deste canal e as margens do marketplace não existe preço que feche a conta: ajuste em Custos e margens.');
@@ -391,14 +396,15 @@ function painelNegocio() {
   const p = N.painel(S.calcs, hoje()), c = cfg(), max = Math.max(...p.meses.map(m => m.faturamento), 1);
   const mesNome = m => new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
   const dicas = N.dicas(p, c);
-  return `<div class="card bi"><div class="main-head"><h3>Painel do negócio</h3><span class="small muted">Vendas = orçamentos aprovados, em produção, finalizados ou entregues</span></div>
+  return `<div class="card bi"><div class="main-head"><h3>Painel do negócio</h3><span class="small muted">Vendas = vendas lançadas no Histórico, ou orçamentos aprovados sem vendas lançadas</span></div>
     <div class="stats">
-      <div class="stat"><div class="v">${fmtR(p.faturamento)}</div><div class="l">faturamento (${p.vendas} venda${p.vendas === 1 ? '' : 's'})</div></div>
+      <div class="stat"><div class="v">${fmtR(p.faturamento)}</div><div class="l">faturamento (${p.vendas} venda${p.vendas === 1 ? '' : 's'}, ${p.pecasVendidas} peça${p.pecasVendidas === 1 ? '' : 's'})</div></div>
       <div class="stat"><div class="v">${fmtR(p.lucro)}</div><div class="l">lucro líquido</div></div>
       <div class="stat"><div class="v">${p.margem == null ? '—' : fmtP(p.margem)}</div><div class="l">margem real média (meta ${fmtP(c.percMargem)})</div></div>
       <div class="stat"><div class="v">${fmtR(p.ticket)}</div><div class="l">ticket médio</div></div>
       <div class="stat"><div class="v">${p.conversao == null ? '—' : fmtP(p.conversao)}</div><div class="l">orçamentos que viram venda</div></div>
       <div class="stat"><div class="v">${fmtR(p.valorAberto)}</div><div class="l">em aberto (${p.abertos} orçamento${p.abertos === 1 ? '' : 's'})</div></div>
+      ${p.estoque ? `<div class="stat"><div class="v">${p.estoque}</div><div class="l">peças em estoque (${fmtR(p.custoEstoque)} de custo)</div></div>` : ''}
     </div>
     <h4>Faturamento por mês</h4>
     <div class="bi-bars" role="img" aria-label="Faturamento dos últimos 6 meses: ${p.meses.map(m => `${mesNome(m.mes)} ${fmtR(m.faturamento)}`).join(', ')}">
@@ -521,6 +527,7 @@ const views = {
         <div><label for="h-status">Status</label><select id="h-status" data-hist="status"><option value="">Todos</option>${STATUS.map(x => `<option${x === S.hist.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
         <div><label for="h-ordem">Ordenar</label><select id="h-ordem" data-hist="ordem"><option value="recentes">Mais recentes primeiro</option><option value="antigos"${S.hist.ordem === 'antigos' ? ' selected' : ''}>Mais antigos primeiro</option></select></div>
       </div></div>
+      ${formVenda()}
       <div class="card"><div id="hist-tabela">${histTabela()}</div>
       <p class="small muted">Orçamentos em aberto são recalculados com seus custos atuais ao abrir; aprovados mantêm o preço travado. A tabela mostra os valores salvos.</p></div>`;
   },
@@ -679,6 +686,41 @@ const views = {
 };
 
 const dataPedido = c => c.input?.data || c.created_at.slice(0, 10);
+// ---------- vendas lançadas (cada venda de um orçamento ou lote, com o valor real) ----------
+// Taxas estimadas pelo canal no preço de cada peça: impostos + operação (+ comissão, tarifa % e ads/afiliado do marketplace).
+function taxasVenda(canal, valor, qtd) {
+  const c = cfg(), ch = canal === 'direta' ? null : canais().find(x => x.id === canal);
+  let pct = (c.percImpostos || 0) + (c.percOperacional || 0), fixaPorPeca = 0;
+  if (ch) {
+    const fs = E.faixasDoCanal(ch), f = fs.filter(x => x.de <= valor / qtd + 1e-9).pop() || fs[0];
+    pct += f.comissao + (f.taxaPct || 0) + extraCanal(ch);
+    fixaPorPeca = f.taxaFixa + (ehShopee(ch) && S.settings.perfilShopee === 'cpf450' ? SHOPEE_CPF_EXTRA : 0);
+  }
+  return { ch, pct, fixaPorPeca };
+}
+function formVenda() {
+  const c = S.calcs.find(x => x.id === S.vendaId); if (!c) return '';
+  const { vendidas, restante } = N.estoqueDe(c), vs = N.vendasDe(c), unit = (+c.preco || 0) / (+c.quantidade || 1), q0 = Math.max(1, restante);
+  return `<form data-form="venda" id="form-venda" class="card" novalidate><div class="main-head"><h3>Lançar venda · ${esc(c.nome)} <code>${codigo(c.id)}</code></h3><button type="button" class="btn ghost sm" data-action="fechar-venda">Fechar</button></div>
+    <p class="small muted">Produzidas <b>${c.quantidade}</b> · vendidas <b>${vendidas}</b> · em estoque <b>${restante}</b>. Lance cada venda separadamente, com o valor que você realmente recebeu: é isso que alimenta o Painel do negócio.</p>
+    ${restante ? `<div class="grid g3">
+      <div><label for="v-data">Data da venda</label><input id="v-data" name="data" type="date" value="${hoje()}" required></div>
+      <div><label for="v-qtd">Peças vendidas</label><input id="v-qtd" name="qtd" type="number" min="1" max="${restante}" step="1" value="${q0}"></div>
+      <div><label for="v-valor">Valor total recebido (R$) <span class="hint">Quanto o cliente pagou pelas peças, sem o frete que ele pagou. Sugestão: ${fmtR(unit)} por peça.</span></label><input id="v-valor" name="valor" type="number" min="0" step="0.01" value="${r2(unit * q0)}"></div>
+      <div><label for="v-canal">Onde vendeu</label><select id="v-canal" name="canal"><option value="direta">Venda direta (redes sociais / WhatsApp)</option>${canais().map(ch => `<option value="${esc(ch.id)}"${c.categoria === 'ecommerce' && ch.id === c.input?.canalVendaId ? ' selected' : ''}>${esc(ch.nome)}</option>`).join('')}</select></div>
+      <div><label for="v-cli">Cliente (opcional)</label><input id="v-cli" name="cliente" maxlength="80" value="${esc(c.input?.cliente || '')}"></div>
+      <div><label for="v-extra">Outros custos desta venda (R$) <span class="hint">Envio pago por você, brinde, cupom. Sai do lucro.</span></label><input id="v-extra" name="extra" type="number" min="0" step="0.01" value=""></div></div>
+      <button class="btn" type="submit">Lançar venda</button>` : alerta('Todas as peças deste lote já foram vendidas.', 'info')}
+    ${vs.length ? `<h4 class="mt">Vendas lançadas</h4><div class="table-wrap"><table><thead><tr><th>Data</th><th class="num">Peças</th><th class="num">Valor</th><th>Canal</th><th>Cliente</th><th class="num">Lucro estimado</th><th></th></tr></thead><tbody>
+      ${vs.map(v => `<tr><td>${fmtData(v.data + 'T00:00:00')}</td><td class="num">${v.qtd}</td><td class="num">${fmtR(+v.valor)}</td><td>${esc(v.canalNome || 'Venda direta')}</td><td>${esc(v.cliente || '')}</td><td class="num${v.lucro < 0 ? ' neg' : ''}">${fmtR(+v.lucro)}</td><td class="num"><button type="button" class="btn ghost sm" data-action="rm-venda" data-id="${esc(v.id)}">Excluir</button></td></tr>`).join('')}
+      </tbody></table></div><p class="small muted">Lucro estimado = valor − impostos, operação e taxas do canal − custo de produção das peças − outros custos.</p>` : ''}</form>`;
+}
+async function salvarVendas(c, input) {
+  ok(await sb.from('calculations').update({ input }).eq('id', c.id));
+  c.input = input;
+  if (S.editId === c.id && S.draft) Object.assign(S.draft, { vendas: input.vendas, status: input.status, precoTravado: input.precoTravado });
+  render(); document.getElementById('form-venda')?.scrollIntoView({ block: 'nearest' });
+}
 function histTabela() {
   const q = S.hist.busca.trim().toLowerCase();
   const rows = S.calcs.filter(c => (!S.hist.status || (c.input?.status || 'Orçamento') === S.hist.status)
@@ -690,9 +732,9 @@ function histTabela() {
 function tabelaCalcs(rows, acoes) {
   return `<div class="table-wrap"><table><thead><tr><th>Código</th><th>Data</th><th>Cliente</th><th>Produto</th><th class="num">Qtd</th><th class="num">Valor</th><th class="num">Lucro</th><th>Status</th>${acoes ? '<th></th>' : ''}</tr></thead><tbody>
     ${rows.map(c => { const st = c.input?.status || 'Orçamento', id = esc(c.id); return `<tr><td><code>${codigo(c.id)}</code></td><td>${fmtData(dataPedido(c) + 'T00:00:00')}</td><td>${esc(c.input?.cliente || '')}</td><td>${esc(c.nome)}</td>
-      <td class="num">${c.quantidade}</td><td class="num">${c.input?.precoTravado ? '🔒 ' : ''}${fmtR(+c.preco)}</td><td class="num">${fmtR(+c.lucro)}</td>
+      <td class="num">${c.quantidade}${N.vendasDe(c).length ? ` <span class="small muted">(${N.estoqueDe(c).vendidas} vend.)</span>` : ''}</td><td class="num">${c.input?.precoTravado ? '🔒 ' : ''}${fmtR(+c.preco)}</td><td class="num">${fmtR(+c.lucro)}</td>
       <td><span class="badge${st === 'Cancelado' ? ' off' : ''}">${esc(st)}</span></td>
-      ${acoes ? `<td class="num acoes"><button class="btn ghost sm" data-action="abrir" data-id="${id}">Abrir</button> <button class="btn ghost sm" data-action="whats" data-id="${id}">WhatsApp</button> <button class="btn ghost sm" data-action="pdf" data-id="${id}">PDF</button> <button class="btn ghost sm" data-action="duplicar" data-id="${id}">Duplicar</button> <button class="btn ghost sm" data-action="rm-calc" data-id="${id}">Excluir</button></td>` : ''}</tr>`; }).join('')}
+      ${acoes ? `<td class="num acoes">${st !== 'Cancelado' ? `<button class="btn ghost sm" data-action="vender" data-id="${id}">Vender</button> ` : ''}<button class="btn ghost sm" data-action="abrir" data-id="${id}">Abrir</button> <button class="btn ghost sm" data-action="whats" data-id="${id}">WhatsApp</button> <button class="btn ghost sm" data-action="pdf" data-id="${id}">PDF</button> <button class="btn ghost sm" data-action="duplicar" data-id="${id}">Duplicar</button> <button class="btn ghost sm" data-action="rm-calc" data-id="${id}">Excluir</button></td>` : ''}</tr>`; }).join('')}
   </tbody></table></div>`;
 }
 
@@ -940,6 +982,7 @@ const actions = {
   async 'salvar-calc'() {
     const d = S.draft; let r = calcular(d);
     if (errosCalc(d, r).length) { S.calcErros = true; renderResultado(); document.querySelector('#calc-result .alert.err')?.scrollIntoView({ block: 'center' }); return; }
+    if (S.editId) d.vendas = S.calcs.find(c => c.id === S.editId)?.input?.vendas || d.vendas; // vendas lançadas no histórico valem mais que o rascunho
     if (!STATUS_TRAVA.includes(d.status)) d.precoTravado = null;
     else if (!d.precoTravado) d.precoTravado = { total: r.final.preco, precoBase: r.precoBase, categoria: r.categoria, data: hoje() };
     r = calcular(d);
@@ -955,7 +998,7 @@ const actions = {
   duplicar(b) {
     const proprio = b.dataset.id === S.editId && S.route === 'calc';
     const d = proprio ? structuredClone(S.draft) : pedidoDe(b.dataset.id); if (!d || (!proprio && !descartar())) return; S.sujo = false;
-    Object.assign(d, { status: 'Orçamento', precoTravado: null, data: hoje() });
+    Object.assign(d, { status: 'Orçamento', precoTravado: null, data: hoje(), vendas: [] });
     d.materiaisItens.forEach(it => { it.lineId = uid(); }); d.extrasItens.forEach(it => { it.lineId = uid(); });
     S.draft = d; S.editId = null; S.calcErros = null; toast('Cópia criada. Ajuste e salve como um novo orçamento.');
     if (S.route === 'calc') render(); else location.hash = '#/calc';
@@ -985,6 +1028,12 @@ const actions = {
     if (!confirm('Excluir? Cálculos salvos que usam este item continuam no histórico.')) return;
     const t = b.dataset.t; ok(await sb.from(t).delete().eq('id', b.dataset.id));
     S[t] = lista(t).filter(x => x.id !== b.dataset.id); render();
+  },
+  vender(b) { S.vendaId = b.dataset.id; render(); const f = document.getElementById('form-venda'); f?.scrollIntoView({ block: 'start' }); f?.querySelector('input')?.focus(); },
+  'fechar-venda'() { S.vendaId = null; render(); },
+  async 'rm-venda'(b) {
+    const c = S.calcs.find(x => x.id === S.vendaId); if (!c || !confirm('Excluir esta venda lançada?')) return;
+    await salvarVendas(c, { ...c.input, vendas: N.vendasDe(c).filter(v => v.id !== b.dataset.id) }); toast('Venda excluída.');
   },
   'wiz-voltar'() { lerWiz(document.querySelector('form[data-form=wiz]')); S.wiz.passo = Math.max(0, S.wiz.passo - 1); render(); },
   async 'params-reset'() { if (!confirm('Restaurar os parâmetros padrão?')) return; delete S.settings.params; await salvarSettings(); toast('Parâmetros restaurados.'); render(); },
@@ -1108,6 +1157,24 @@ const forms = {
     S.settings.perfilShopee = ['cnpj', 'cpf', 'cpf450'].includes(fd.get('perfilShopee')) ? fd.get('perfilShopee') : 'cnpj';
     S.settings.params = params; await salvarSettings(); toast('Parâmetros salvos.');
   },
+  async venda(fd) {
+    const c = S.calcs.find(x => x.id === S.vendaId); if (!c) return;
+    const { restante } = N.estoqueDe(c), qtd = Math.floor(num(fd.get('qtd'))), valor = num(fd.get('valor')), data = String(fd.get('data') || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return toast('Informe a data da venda.');
+    if (!(qtd >= 1)) return toast('Informe quantas peças foram vendidas.');
+    if (qtd > restante) return toast(`Só restam ${restante} peça(s) deste lote.`);
+    if (!(valor > 0)) return toast('Informe o valor recebido.');
+    const canal = String(fd.get('canal') || 'direta'), t = taxasVenda(canal, valor, qtd);
+    if (canal !== 'direta' && !t.ch) return toast('Escolha onde a venda foi feita.');
+    const extra = Math.max(0, num(fd.get('extra')));
+    const lucro = r2(N.lucroVenda({ valor, qtd, custoUnit: (+c.custo_total || 0) / (+c.quantidade || 1), pct: t.pct, fixaPorPeca: t.fixaPorPeca }) - extra);
+    const vendas = [...N.vendasDe(c), { id: uid(), data, qtd, valor: r2(valor), canal, canalNome: t.ch ? t.ch.nome.slice(0, 40) : 'Venda direta', cliente: String(fd.get('cliente') || '').trim().slice(0, 80), extra: r2(extra), lucro }];
+    // shortcut: vendas ficam no input do orçamento (jsonb de até 32 KB; ~200 bytes por venda, 100 cabem com folga); tabela própria se um lote precisar de mais
+    if (vendas.length > 100) return toast('Limite de 100 vendas por lote. Duplique o orçamento para começar um novo lote.');
+    const st = c.input?.status || 'Orçamento', abrir = st === 'Orçamento' || st === 'Cancelado';
+    await salvarVendas(c, { ...c.input, vendas, ...(abrir ? { status: 'Aprovado', precoTravado: c.input?.precoTravado || { total: +c.preco, precoBase: +c.preco, categoria: c.categoria, data: hoje() } } : {}) });
+    toast('Venda lançada.');
+  },
   async wiz(fd, f) {
     lerWiz(f);
     if (S.wiz.passo < WIZ_PASSOS.length - 1) { S.wiz.passo++; render(); return; }
@@ -1221,7 +1288,7 @@ view.addEventListener('input', e => {
   if (e.target.matches('[data-rerender]')) { lerFormCalc(f); render(); return; }
   lerFormCalc(f); renderResultado(); guardarRascunho(); // só 'input' (não 'change'): redesenhar no blur engoliria o clique em Salvar
 });
-window.addEventListener('hashchange', () => { S.lastRoute = S.route; S.editRow = null; render(); view.focus(); });
+window.addEventListener('hashchange', () => { S.lastRoute = S.route; S.editRow = null; S.vendaId = null; render(); view.focus(); });
 
 // ---------- início ----------
 (async function boot() {
