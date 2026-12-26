@@ -254,7 +254,10 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await canal('direta');
   await page.fill('#c-qtd', '1'); await page.fill('#c-kits', '3');
   check(!(await page.textContent('#calc-result')).includes('Preço de vitrine do kit') && !(await page.textContent('.canal-tile[data-canal=direta]')).includes('/kit'), 'Kit: pedido de 1 peça não mostra preço de kit');
-  await page.fill('#c-qtd', '6'); await page.fill('#c-kit', '4');
+  await page.fill('#c-qtd', '6'); await page.fill('#c-kits', '1');
+  { const rot = await page.textContent('.resumo-rot'), dest = (await page.textContent('.resumo-preco')).replace(/\u00a0/g, ' '), lbl = (await page.textContent('.ajuste label')).replace(/\u00a0/g, ' ');
+    check(rot.trim() === 'Preço de vitrine por peça' && /pedido de 6 peças: R\$/.test(dest) && lbl.includes('por peça') && !lbl.includes('kit'), 'Sem kit (kit de 1): destaque e barra por peça'); }
+  await page.fill('#c-kits', '3'); await page.fill('#c-kit', '4');
   const resK = await page.textContent('#calc-result');
   check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');
   { const rot = await page.textContent('.resumo-rot'), tile = (await page.textContent('.canal-tile[data-canal=direta]')).replace(/\u00a0/g, ' ');

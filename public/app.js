@@ -878,6 +878,8 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
     ${(() => { const kS = cat.social.kitSocial, ck = cat[r.categoria], emKit = !mk && !r.trava && kS > 1 && ck?.precoKit > 0; // kit: o destaque é o preço do kit
       return emKit ? `<span class="small resumo-rot">Preço de vitrine do kit (${kS} peças)</span>
     <div class="resumo-preco">${fmtR(ck.precoKit)} <span class="small">${fmtR(ck.precoKit / kS)} por peça${q !== kS ? ` · pedido de ${q} peças: ${fmtR(fb.preco)}` : ''}</span></div>`
+      : !mk && !r.trava && q > 1 ? `<span class="small resumo-rot">Preço de vitrine por peça</span>
+    <div class="resumo-preco">${fmtR(ck.unit)} <span class="small">pedido de ${q} peças: ${fmtR(fb.preco)}</span></div>` // sem kit: a vitrine é o preço da peça
       : `<span class="small resumo-rot">Preço de vitrine</span>
     <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>`; })()}
     ${ajusteHtml(r, mk)}
