@@ -189,7 +189,7 @@ function emptyDraft() {
     usaLote: false, capacidadeFornada: 0, modoProducao: 'sobDemanda', completarFornada: false, pesoFornadaParcialOverride: 0, tempoFornadaParcial: 0,
     pecasPorAnuncio: 1, pecasPorKitSocial: 1, maoObraValor: cfg().maoObraPadrao || 0, extrasItens: [],
     canalVendaId: canais()[0]?.id || '', categoriaVenda: 'social', descontoComercial: 0, freteCliente: 0, freteVendedor: 0, acrescimoPeca: 0,
-    cliente: '', data: hoje(), status: 'Orçamento', observacoes: '', precoTravado: null };
+    cliente: '', data: hoje(), status: 'Orçamento', prazoEntrega: '', observacoes: '', precoTravado: null };
 }
 function normalizeDraft(d) {
   const base = emptyDraft();
@@ -205,7 +205,7 @@ function normalizeDraft(d) {
   // O rascunho vem do localStorage, do banco ou de um backup importado: números viram números antes de ir para o HTML.
   ['dias', 'horas', 'minutos', 'maoObraValor', 'descontoComercial', 'freteCliente', 'freteVendedor', 'acrescimoPeca', 'capacidadeFornada', 'pesoFornadaParcialOverride', 'tempoFornadaParcial'].forEach(k => { x[k] = num(x[k]); });
   ['quantidade', 'pecasPorAnuncio', 'pecasPorKitSocial'].forEach(k => { x[k] = Math.max(1, Math.floor(num(x[k]))) || 1; });
-  ['nome', 'cliente', 'observacoes', 'data', 'impressoraId', 'canalVendaId'].forEach(k => { x[k] = String(x[k] ?? ''); });
+  ['nome', 'cliente', 'prazoEntrega', 'observacoes', 'data', 'impressoraId', 'canalVendaId'].forEach(k => { x[k] = String(x[k] ?? ''); });
   x.usaLote = !!x.usaLote; x.completarFornada = !!x.completarFornada;
   x.modoProducao = x.modoProducao === 'compartilhado' ? 'compartilhado' : 'sobDemanda';
   x.materiaisItens = x.materiaisItens.filter(it => it && typeof it === 'object').map(it => ({ lineId: String(it.lineId || uid()), materialId: String(it.materialId || ''), peso: num(it.peso) }));
@@ -272,22 +272,21 @@ const somarDias = (iso, n) => { const t = new Date(iso + 'T00:00:00'); t.setDate
 // subtotal antes do desconto e desconto efetivo (também quando o preço está travado)
 const valoresOrc = r => { const desc = r.precoBase - r.final.preco; return { subtotal: r.precoBase, desconto: desc > 0.005 ? desc : 0 }; };
 const nomesMateriais = d => [...new Set(d.materiaisItens.map(it => S.materials.find(m => m.id === it.materialId)?.nome).filter(Boolean))];
-function textoWhatsApp(d, r, cod) { // *negrito* e _itálico_ do WhatsApp
-  const neg = negocio(), v = valoresOrc(r), q = d.quantidade, prazo = orc('prazo'), pag = orc('pagamento');
+const prazoDe = d => String(d.prazoEntrega || '').trim() || orc('prazo'); // prazo do pedido; sem ele, o padrão do negócio
+function textoWhatsApp(d, r, cod) { // texto puro, sem emoji nem negrito: lê bem em qualquer aparelho
+  const neg = negocio(), v = valoresOrc(r), q = d.quantidade, prazo = prazoDe(d), pag = orc('pagamento');
   return [
-    neg ? `*${neg}*` : null,
-    `*Orçamento${cod ? ' nº ' + cod : ''}*${d.cliente ? ` para ${d.cliente}` : ''}`, '',
-    `📦 *${d.nome || 'Peça personalizada sob encomenda'}*`,
-    `${q} × ${fmtR(v.subtotal / q)} = ${fmtR(v.subtotal)}`,
-    v.desconto ? `🏷️ Desconto: -${fmtR(v.desconto)}` : null,
-    r.freteCliente > 0 ? `🚚 Frete: ${fmtR(r.freteCliente)}` : null,
-    `💰 *Total: ${fmtR(r.totalCliente)}*`, '',
-    prazo ? `⏱️ Prazo de produção: ${prazo}` : null,
-    pag ? `💳 Pagamento: ${pag}` : null,
-    `📅 Válido até ${somarDias(d.data || hoje(), validadeDias())}`,
-    d.observacoes ? `📝 ${d.observacoes}` : null, '',
-    'Para confirmar, é só responder esta mensagem. Obrigado pela preferência! 💙',
-  ].filter(l => l !== null).join('\n');
+    neg ? `${neg} — Orçamento` : 'Orçamento',
+    cod ? `Nº: ${cod}` : null, '',
+    'Itens:',
+    `• ${q}× ${d.nome || 'Peça personalizada sob encomenda'} — ${fmtR(v.subtotal / q)}`, '',
+    v.desconto ? `Desconto: -${fmtR(v.desconto)}` : null,
+    r.freteCliente > 0 ? `Frete: ${fmtR(r.freteCliente)}` : null,
+    `Total: ${fmtR(r.totalCliente)}`,
+    prazo ? `Prazo: ${prazo}` : null,
+    `Validade: ${somarDias(d.data || hoje(), validadeDias())}`,
+    pag ? `Pagamento: ${pag}` : null,
+  ].filter(l => l !== null).join('\n').replace(/\u00a0/g, ' ');
 }
 async function copiar(texto) {
   try { await navigator.clipboard.writeText(texto); return true; } catch {
@@ -298,7 +297,7 @@ async function copiar(texto) {
 function imprimirPdf(d, r, cod) { // só dados do cliente: preço, quantidade e condições; nada de custo, margem ou comissão
   const v = valoresOrc(r), q = d.quantidade, mats = nomesMateriais(d), neg = negocio(), site = orc('site'), validoAte = somarDias(d.data, validadeDias());
   const contato = [orc('telefone'), orc('email'), orc('cidade'), orc('documento')].filter(Boolean);
-  const cond = [['Validade', `${validadeDias()} dias (até ${validoAte})`], ['Prazo de produção', orc('prazo')], ['Formas de pagamento', orc('pagamento')]].filter(c => c[1]);
+  const cond = [['Validade', `${validadeDias()} dias (até ${validoAte})`], ['Prazo de entrega', prazoDe(d)], ['Formas de pagamento', orc('pagamento')]].filter(c => c[1]);
   const linha = (rot, val, cls = '') => `<tr class="${cls}"><td>${rot}</td><td class="num">${val}</td></tr>`;
   document.getElementById('print-area').innerHTML = `<div class="pdf-doc">
     <header class="pdf-head">
@@ -355,6 +354,7 @@ function lerFormCalc(form) {
   d.cliente = String(fd.get('cliente') || '').slice(0, 120);
   d.data = /^\d{4}-\d{2}-\d{2}$/.test(fd.get('data')) ? fd.get('data') : hoje();
   d.status = STATUS.includes(fd.get('status')) ? fd.get('status') : 'Orçamento';
+  d.prazoEntrega = String(fd.get('prazoEntrega') || '').slice(0, 60);
   d.observacoes = String(fd.get('observacoes') || '').slice(0, 1000);
   d.materiaisItens.forEach(it => { it.materialId = String(fd.get('mat-' + it.lineId) || ''); it.peso = num(fd.get('peso-' + it.lineId)); });
   d.extrasItens.forEach(it => { it.extraId = String(fd.get('extra-' + it.lineId) || ''); it.quantidade = num(fd.get('eqtd-' + it.lineId)); });
@@ -495,6 +495,7 @@ const views = {
             <div><label for="c-cli">Cliente</label><input id="c-cli" name="cliente" maxlength="120" value="${esc(d.cliente)}" autocomplete="off" placeholder="Opcional"></div>
             <div><label for="c-data">Data</label><input id="c-data" name="data" type="date" value="${esc(d.data)}"></div>
             <div><label for="c-status">Status</label><select id="c-status" name="status">${STATUS.map(x => `<option${x === d.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+            <div><label for="c-prazo">Prazo de entrega</label><input id="c-prazo" name="prazoEntrega" maxlength="60" value="${esc(d.prazoEntrega)}" autocomplete="off" placeholder="${orc('prazo') ? 'Padrão: ' + esc(orc('prazo')) : 'Ex.: 5 dias úteis'}"></div>
           </div>
           <div class="field mt"><label for="c-obs">Observações</label><textarea id="c-obs" name="observacoes" maxlength="1000" rows="1" class="auto-alt" placeholder="Aparecem no PDF do cliente">${esc(d.observacoes)}</textarea></div></div>
         <div class="card"><div class="card-head"><h3>Material</h3><span class="badge neutro" id="mat-total">Total: ${fmtG(totalG(d))}</span></div><p class="small muted">${d.usaLote ? 'Peso de uma fornada cheia (igual ao fatiador).' : 'Peso total do pedido (igual ao fatiador).'}</p>

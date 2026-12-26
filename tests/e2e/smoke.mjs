@@ -153,12 +153,13 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const minT = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
   check(/Negocie entre R\$ [\d,.]+ e R\$ [\d,.]+ por peça/.test(minT), `[${vp.nome}] preço mínimo mostra a faixa de negociação`);
   // WhatsApp e PDF
+  await page.fill('#c-prazo', '3 dias úteis'); await page.waitForTimeout(150);
   await page.click('#calc-result [data-action=whats]'); await page.waitForTimeout(200);
   const zap = await page.evaluate(() => navigator.clipboard.readText());
-  check(/^\*Orçamento nº [A-Z0-9]{6}\* para Ana Cliente/.test(zap) && zap.includes('Vaso teste') && zap.replace(/\u00a0/g, ' ').includes('R$ 71,60') && /nº [A-Z0-9]{6}/.test(zap), `[${vp.nome}] WhatsApp: texto com código, produto e valor travado`);
+  check(/^Orçamento\nNº: [A-Z0-9]{6}\n\nItens:\n• \d+× Vaso teste — R\$ /.test(zap) && !/[*_]/.test(zap) && /\nTotal: R\$ /.test(zap) && zap.includes('Vaso teste') && zap.replace(/\u00a0/g, ' ').includes('R$ 71,60') && /Nº: [A-Z0-9]{6}/.test(zap), `[${vp.nome}] WhatsApp: texto com código, produto e valor travado`);
   await page.evaluate(() => { window.print = () => { window.__impresso = true; }; });
   await page.click('#calc-result [data-action=pdf]');
-  check(await page.evaluate(() => window.__impresso) && (await page.textContent('#print-area')).includes('Ana Cliente'), `[${vp.nome}] PDF: monta o documento com o cliente e abre a impressão`);
+  check(await page.evaluate(() => window.__impresso) && (await page.textContent('#print-area')).includes('Ana Cliente') && (await page.textContent('#print-area')).includes('Prazo de entrega: 3 dias úteis') && zap.includes('\nPrazo: 3 dias úteis\n'), `[${vp.nome}] PDF: monta o documento com o cliente e abre a impressão`);
   await page.click('[data-action=destravar]');
   check(await page.inputValue('#c-status') === 'Orçamento' && !(await page.textContent('#calc-result')).includes('Preço travado'), `[${vp.nome}] destravar volta o status para Orçamento`);
   await page.selectOption('#c-status', 'Aprovado'); await page.click('[data-action=salvar-calc]'); await page.waitForTimeout(300);
@@ -290,7 +291,7 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(/\d+ orçamentos? · valor R\$/.test((await page.textContent('.hist-resumo')).replace(/\u00a0/g, ' ')), 'Histórico: resumo dos itens filtrados');
   await page.click('.menu-acoes > summary >> nth=0'); await page.click('.menu [data-action=whats][data-id] >> nth=0'); await page.waitForTimeout(200);
   const zap2 = await page.evaluate(() => navigator.clipboard.readText());
-  check(zap2.startsWith('*Loja Teste 3D*') && zap2.includes('Prazo de produção: 5 dias úteis') && zap2.includes('Pagamento: Pix'), 'Orçamento: WhatsApp com nome do negócio, prazo e pagamento');
+  check(zap2.startsWith('Loja Teste 3D — Orçamento') && zap2.includes("Prazo: 3 dias úteis") && zap2.includes('Pagamento: Pix'), 'Orçamento: WhatsApp com nome do negócio, prazo e pagamento');
   await page.evaluate(() => { window.print = () => {}; });
   await page.click('.menu-acoes > summary >> nth=0'); await page.click('.menu [data-action=pdf][data-id] >> nth=0');
   const pdfT = await page.textContent('#print-area');
