@@ -151,3 +151,13 @@ test('barra de ajuste: limites vêm de Custos e margens (padrão 200% e 10% abai
   assert.ok(Math.abs(pad.max - pad.base * 2) < 1e-9 && pad.min < pad.piso);
   assert.ok(Math.abs(out.max - out.base * 1.5) < 1e-9 && Math.abs(out.min - Math.floor(out.piso * 100) / 100) < 1e-9);
 });
+
+test('barra no kit: ajusta o preço do kit (valor de vitrine do kit) e o pedido cobra esse kit', () => {
+  const mats = [{ id: 'm1', nome: 'PLA', pesoRolo: 1000, precoRolo: 60 }];
+  const ped = aj => E.calcPedidoCore({ quantidade: 20, tempoImpressao: 1.6, materiaisItens: [{ lineId: 'a', materialId: 'm1', peso: 28.23 }],
+    pecasPorAnuncio: 1, pecasPorKitSocial: 10, categoriaVenda: 'social', precoAjuste: aj }, E.DEFAULT_CONFIG, null, null, [], [], mats).categorias.social;
+  const s0 = ped(null), K = E.vitrineAcima(s0.lim.baseKit + 1.01);
+  const s1 = ped({ categoria: 'social', unit: K / 10, kit: K });
+  assert.equal(s1.precoKit, K); assert.ok(Math.abs(s1.preco - 2 * K) < 0.011, `pedido ${s1.preco} ≠ 2 × ${K}`); assert.ok(s1.ajustado);
+  assert.ok(!ped({ categoria: 'social', unit: s0.lim.baseKit / 10, kit: s0.lim.baseKit }).ajustado);
+});

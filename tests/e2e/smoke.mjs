@@ -256,6 +256,12 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');
   { const rot = await page.textContent('.resumo-rot'), tile = (await page.textContent('.canal-tile[data-canal=direta]')).replace(/\u00a0/g, ' ');
     check(rot.includes('Preço de vitrine do kit (3 peças)') && /R\$ [\d,.]+ \/kit de 3/.test(tile), 'Kit na venda direta: destaque e quadro mostram o preço do kit'); }
+  { const aj = page.locator('#c-ajuste'), vals = (await aj.getAttribute('data-vals')).split(' ');
+    await aj.evaluate((el, i) => { el.value = String(i); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, vals.length - 1); await page.waitForTimeout(300);
+    const destaque = (await page.textContent('.resumo-preco')).replace(/\u00a0/g, ' '), lbl = (await page.textContent('.ajuste label')).replace(/\u00a0/g, ' ');
+    const kitMax = 'R$ ' + (+vals[vals.length - 1]).toFixed(2).replace('.', ',');
+    check(await aj.getAttribute('data-div') === '3' && lbl.includes('Preço atual do kit (3 peças)') && destaque.startsWith(kitMax), `Kit: a barra ajusta o preço do kit (${kitMax})`);
+    await page.click('[data-action=aj-reset]'); await page.waitForTimeout(200); }
   await page.fill('#c-mo', '12');
   const res12 = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
   check(res12.includes('Lucro no bolso') && res12.includes('Ver detalhes do cálculo') && res12.includes('Total de taxas e despesas') && res12.includes('Para decidir') && res12.includes('Prejuízo só abaixo de') && /Preço (saudável|apertado|arriscado)/.test(res12) && /Preço calculado: R\$ [\d,.]+/.test(res12), 'Resumo do preço sempre visível: vitrine, calculado, taxas e leituras para decidir');

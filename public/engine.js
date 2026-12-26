@@ -132,12 +132,12 @@ function esc(v){ return String(v ?? '').replace(/[&<>"']/g, c=>({ '&':'&amp;', '
 const VITRINE_LIMITE_49 = 30;   // a partir daqui: finais 4,90 / 9,90
 const VITRINE_TOLERANCIA = 0.02; // até 2% acima de um preço de vitrine → desce para ele
 const r2 = v => Math.round(v * 100) / 100;
-// MAKER: peça barata (abaixo de R$5) arredonda em degraus de R$0,10; o ,90 de real em real pulava demais
+// MAKER: abaixo de R$9,50 arredonda em degraus de R$0,10 (acima disso, ,90); o ,90 de real em real pulava demais
 // (R$0,59 virava R$0,90 e a barra de ajuste ficava com uma parada só).
-const VITRINE_CENTAVOS = 5;
+const VITRINE_CENTAVOS = 9.5;
 const acima10 = v => r2(Math.ceil(v * 10 - 1e-6) / 10), abaixo10 = v => r2(Math.floor(v * 10 + 1e-6) / 10);
 function vitrineAcima(v){
-  if (v < VITRINE_CENTAVOS) return acima10(v);
+  if (v <= VITRINE_CENTAVOS + 1e-9) return acima10(v);
   const n = Math.floor(v + 1e-9);
   const x90 = r2((n + 0.9) + 1e-9 >= v ? n + 0.9 : n + 1.9);
   if (x90 < VITRINE_LIMITE_49) return x90;
@@ -147,12 +147,12 @@ function vitrineAbaixo(v){
   if (v < VITRINE_CENTAVOS) return abaixo10(v);
   if (v >= VITRINE_LIMITE_49) return r2(4.9 + 5 * Math.floor((v - 4.9) / 5 + 1e-9));
   const n = Math.floor(v + 1e-9);
-  return r2(n + 0.9 <= v + 1e-9 ? n + 0.9 : n - 0.1);
+  return Math.max(VITRINE_CENTAVOS, r2(n + 0.9 <= v + 1e-9 ? n + 0.9 : n - 0.1)); // R$9,50 é a última parada de 10 centavos
 }
 // MAKER (desvio do original): o preço mínimo usa ,90 de real em real. Com os degraus de R$5 acima de R$30,
 // o desconto da venda mínima era engolido (R$39,19 −3% = R$38,01 voltava para R$39,90, igual às redes sociais).
-const finoAcima90 = v => { if (v < VITRINE_CENTAVOS) return acima10(v); const n = Math.floor(v + 1e-9); return r2(n + 0.9 + 1e-9 >= v ? n + 0.9 : n + 1.9); };
-const finoAbaixo90 = v => { if (v < VITRINE_CENTAVOS) return abaixo10(v); const n = Math.floor(v + 1e-9); return r2(n + 0.9 <= v + 1e-9 ? n + 0.9 : n - 0.1); };
+const finoAcima90 = v => { if (v <= VITRINE_CENTAVOS + 1e-9) return acima10(v); const n = Math.floor(v + 1e-9); return r2(n + 0.9 + 1e-9 >= v ? n + 0.9 : n + 1.9); };
+const finoAbaixo90 = v => { if (v < VITRINE_CENTAVOS) return abaixo10(v); const n = Math.floor(v + 1e-9); return Math.max(VITRINE_CENTAVOS, r2(n + 0.9 <= v + 1e-9 ? n + 0.9 : n - 0.1)); };
 function arredondarMinima(v, piso){ return v > 0 ? Math.max(finoAbaixo90(v), finoAcima90(piso || 0)) : 0; }
 function arredondar90(v, piso){
   if (!(v > 0)) return 0;
@@ -161,7 +161,8 @@ function arredondar90(v, piso){
   // unidade passa dela em até 2 (x0–x2 → x9,90 anterior; x5–x7 → x4,90) e sobe nos demais (x3–x4, x8–x9).
   if (v >= VITRINE_LIMITE_49) { const ab = vitrineAbaixo(v); return v - ab < 3.1 - 1e-9 && ab + 1e-9 >= (piso || 0) ? ab : vitrineAcima(Math.max(v, piso || 0)); }
   const abaixo = vitrineAbaixo(v);
-  if (abaixo > 0 && v - abaixo <= v * VITRINE_TOLERANCIA + 1e-9 && abaixo + 1e-9 >= (piso || 0)) return abaixo;
+  // acima de R$9,50 não desce para R$9,50: vai para R$9,90
+  if (abaixo > 0 && abaixo > VITRINE_CENTAVOS + 1e-9 && v - abaixo <= v * VITRINE_TOLERANCIA + 1e-9 && abaixo + 1e-9 >= (piso || 0)) return abaixo;
   return vitrineAcima(v);
 }
 // Kit nas redes sociais: arredonda o total para BAIXO (vitrine imediatamente abaixo), como desconto
@@ -495,7 +496,7 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
   // mínima até 200% do sugerido. p.precoAjuste = { categoria: 'social'|'ecommerce', unit } troca o preço da categoria.
   // limites da barra (Custos e margens): até X% abaixo do piso (o "Para decidir" avisa em vermelho) e até Y% do sugerido
   const DESC_ABAIXO_PISO = Math.min(50, Math.max(0, cfg.ajusteAbaixoPisoPct ?? 10)) / 100, MAX_AJ = Math.min(500, Math.max(100, cfg.ajusteMaxPct ?? 200)) / 100;
-  categorias.social.lim = { min: Math.floor(categorias.minima.faixa.de * (1 - DESC_ABAIXO_PISO) * 100) / 100, piso: categorias.minima.faixa.de, base: categorias.social.unit, max: categorias.social.unit * MAX_AJ };
+  categorias.social.lim = { min: Math.floor(categorias.minima.faixa.de * (1 - DESC_ABAIXO_PISO) * 100) / 100, piso: categorias.minima.faixa.de, base: categorias.social.unit, max: categorias.social.unit * MAX_AJ, baseKit: categorias.social.precoKit };
   // marketplace: a barra anda por PEÇA (anúncio = peça × kit), para o kit somar peças já em valor de vitrine
   const pisoPc = Math.min(precoAnuncio, Math.ceil(pisoAnuncio * 100 - 1e-6) / 100) / kit;
   categorias.ecommerce.lim = { min: Math.floor(pisoPc * (1 - DESC_ABAIXO_PISO) * 100) / 100, piso: pisoPc, base: precoAnuncio / kit, max: precoAnuncio / kit * MAX_AJ, kit };
@@ -504,6 +505,11 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
     const c = categorias[aj.categoria], eco = aj.categoria === 'ecommerce', u = Math.round(Math.min(c.lim.max, Math.max(c.lim.min, aj.unit)) * 100) / 100;
     c.ajustado = Math.abs(u - c.lim.base) > 0.004; c.preco = u * (eco ? kit * anuncios : qtd); c.b = c.pricing.breakdown(c.preco); c.unit = c.preco / qtd;
     if (eco) c.precoAnuncio = u * kit; else c.precoKit = u * kitSocial; // kit ajustado = soma das peças em vitrine
+    // venda direta em kit: a barra anda pelo preço do KIT (valor de vitrine do kit, não peça × kit)
+    if (!eco && kitSocial > 1 && aj.kit > 0) {
+      c.precoKit = r2(Math.min(c.lim.max * kitSocial, Math.max(c.lim.min * kitSocial, aj.kit))); c.unit = r2(c.precoKit / kitSocial);
+      c.preco = c.unit * qtd; c.b = c.pricing.breakdown(c.preco); c.ajustado = Math.abs(c.precoKit - c.lim.baseKit) > 0.004;
+    }
   }
   // MAKER: venda direta em kit cobra os kits inteiros pelo preço do kit e só as peças que sobram como avulsas
   // (antes o pedido somava as avulsas e o preço do kit era só informativo).
@@ -968,7 +974,7 @@ function runSelfTests(){
 
   // Teste 35 — arredondamento de vitrine: sempre ,90 e sempre para cima
   {
-    const casos = [[0.93,1.00],[0.587,0.60],[4.95,5.00],[5.30,5.90],[12.40,12.90],[13.00,12.90],[25.10,24.90],[28.10,27.90],[28.60,28.90],[30.00,29.90],[30.50,29.90],[31.00,29.90],[71.41,69.90],[70.50,69.90],[100,99.90],[119.90,119.90],
+    const casos = [[0.93,1.00],[0.587,0.60],[4.95,5.00],[5.30,5.30],[9.46,9.50],[9.60,9.90],[12.40,12.90],[13.00,12.90],[25.10,24.90],[28.10,27.90],[28.60,28.90],[30.00,29.90],[30.50,29.90],[31.00,29.90],[71.41,69.90],[70.50,69.90],[100,99.90],[119.90,119.90],
       // MAKER: acima de R$30 desce até 2 unidades além da vitrine de baixo, sobe nos demais
       [33.50,34.90],[34.95,34.90],[36.40,34.90],[37.99,34.90],[38.00,39.90],[38.01,39.90],[42.30,39.90],[43.10,44.90]];
     const travado = Math.abs(arredondar90(30.00, 29.95) - 34.90) < 1e-9; // não desce abaixo do piso
