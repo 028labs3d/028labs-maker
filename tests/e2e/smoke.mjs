@@ -257,6 +257,12 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-qtd', '6'); await page.fill('#c-kits', '1');
   { const rot = await page.textContent('.resumo-rot'), dest = (await page.textContent('.resumo-preco')).replace(/\u00a0/g, ' '), lbl = (await page.textContent('.ajuste label')).replace(/\u00a0/g, ' ');
     check(rot.trim() === 'Preço de vitrine por peça' && /pedido de 6 peças: R\$/.test(dest) && lbl.includes('por peça') && !lbl.includes('kit'), 'Sem kit (kit de 1): destaque e barra por peça'); }
+  { const aj = page.locator('#c-ajuste'), vals = (await aj.getAttribute('data-vals')).split(' '), alvo = vals[vals.length - 1];
+    await aj.evaluate((el, i) => { el.value = String(i); el.dispatchEvent(new Event('input', { bubbles: true })); }, vals.length - 1);
+    const dest = (await page.textContent('.resumo-preco')).replace(/\u00a0/g, ' ');
+    check(dest.startsWith('R$ ' + (+alvo).toFixed(2).replace('.', ',')) && dest.includes('pedido de 6 peças'), `Sem kit: ao arrastar a barra o destaque mostra o preço da peça (${dest.slice(0, 40)})`);
+    await aj.evaluate(el => el.dispatchEvent(new Event('change', { bubbles: true }))); await page.waitForTimeout(200);
+    if (await page.locator('[data-action=aj-reset]').count()) { await page.click('[data-action=aj-reset]'); await page.waitForTimeout(200); } }
   await page.fill('#c-kits', '3'); await page.fill('#c-kit', '4');
   const resK = await page.textContent('#calc-result');
   check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');

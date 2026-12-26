@@ -1439,7 +1439,8 @@ view.addEventListener('input', e => {
   if (e.target.id === 'c-ajuste') { // prévia leve enquanto arrasta (o resto atualiza ao soltar)
     const r = calcular(draftAjuste(e.target)), set = (sel, t) => { const x = document.querySelector(sel); if (x) x.textContent = t; };
     const v = valAjuste(e.target), k = num(e.target.dataset.kit); e.target.setAttribute('aria-valuetext', fmtR(v));
-    const dv = num(e.target.dataset.div) || 1; set('#aj-val', dv > 1 ? `${fmtR(v)} · ${fmtR(v / dv)} por peça` : fmtR(v) + (k > 1 ? ` · kit de ${k}: ${fmtR(v * k)}` : '')); set('.resumo-preco', fmtR(dv > 1 ? v : e.target.dataset.cat === 'social' && k > 1 ? v * k : r.final.preco)); set('#aj-luc', `lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})`);
+    const dv = num(e.target.dataset.div) || 1; set('#aj-val', dv > 1 ? `${fmtR(v)} · ${fmtR(v / dv)} por peça` : fmtR(v) + (k > 1 ? ` · kit de ${k}: ${fmtR(v * k)}` : '')); { const rp = document.querySelector('.resumo-preco'), q = Math.max(1, num(S.draft.quantidade)); // venda direta: destaque = kit (dv>1) ou peça, como no resumo
+      if (rp) rp.innerHTML = e.target.dataset.cat === 'ecommerce' ? fmtR(r.final.preco) : dv > 1 ? `${fmtR(v)} <span class="small">${fmtR(v / dv)} por peça</span>` : `${fmtR(v)}${q > 1 ? ` <span class="small">pedido de ${q} peças: ${fmtR(r.final.preco)}</span>` : ''}`; } set('#aj-luc', `lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})`);
     return; }
   if (e.target.dataset.hist) { S.hist[e.target.dataset.hist] = e.target.value; const t = document.getElementById('hist-tabela'); t.innerHTML = histTabela(); rotular(t); return; }
   if (e.target.id === 'c-teste') { S.precoTeste = num(e.target.value); const d = S.draft, r = calcular(d), el = document.getElementById('comp-tab');
