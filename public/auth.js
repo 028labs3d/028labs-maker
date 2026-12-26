@@ -1,10 +1,12 @@
-import { sb, configured, msgErro } from './sb.js';
+import { sb, configured, msgErro, clientePkce } from './sb.js';
+import { destinoSeguro } from './destino.js';
 
 const msg = document.getElementById('msg');
 const show = (text, kind = 'err') => { msg.innerHTML = ''; const d = document.createElement('div'); d.className = `alert ${kind}`; d.textContent = text; msg.appendChild(d); };
 const modos = ['entrar', 'cadastro', 'recuperar', 'nova-senha'];
 const params = new URLSearchParams(location.search);
 let modo = params.get('modo');
+const destino = destinoSeguro(params.get('next')); // para onde voltar depois do login (só caminho interno)
 const conviteUrl = (params.get('convite') || '').trim().slice(0, 40); // link de convite: /auth?convite=CODIGO
 if (conviteUrl && !modo) modo = 'cadastro';
 if (!modos.includes(modo)) modo = 'entrar';
@@ -16,6 +18,8 @@ function abrir(m) {
 }
 abrir(modo);
 if (conviteUrl) document.getElementById('c-convite').value = conviteUrl;
+if (params.get('erro') === 'google') show('Não foi possível entrar com o Google. Tente de novo; se continuar, use e-mail e senha.');
+if (params.get('erro') === 'email') show('Sua conta Google precisa ter o e-mail verificado para entrar.');
 if (params.get('expirou')) show('Sua sessão expirou. Entre de novo: o orçamento em andamento continua guardado.', 'info');
 
 document.addEventListener('click', e => {
@@ -40,7 +44,7 @@ btnReenviar.addEventListener('click', async () => {
 if (!configured) show('Plataforma ainda não configurada (config.js).', 'warn');
 else {
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') abrir('nova-senha'); });
-  if (modo === 'entrar' || modo === 'cadastro') sb.auth.getSession().then(({ data }) => { if (data.session) location.replace('app.html'); });
+  if (modo === 'entrar' || modo === 'cadastro') sb.auth.getSession().then(({ data }) => { if (data.session) location.replace(destino); });
 }
 
 const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -58,7 +62,7 @@ document.getElementById('f-entrar').addEventListener('submit', e => { e.preventD
   const r = await sb.auth.signInWithPassword({ email, password });
   if (r.error && /not confirmed/i.test(r.error.message)) oferecerReenvio(email);
   ok(r);
-  location.replace('app.html');
+  location.replace(destino);
 }); });
 
 document.getElementById('f-cadastro').addEventListener('submit', e => { e.preventDefault(); enviar(e.target, async fd => {
@@ -95,3 +99,22 @@ document.getElementById('f-nova-senha').addEventListener('submit', e => { e.prev
   show('Senha alterada! Redirecionando…', 'ok');
   setTimeout(() => location.replace('app.html'), 1200);
 }); });
+
+// Login com Google (escopos básicos). O convite e o destino ficam guardados nesta aba até o callback.
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-google]'); if (!b || !configured) return;
+  const cad = document.getElementById('f-cadastro'), code = String(cad.querySelector('[name=convite]').value || '').trim().slice(0, 40);
+  if (b.hasAttribute('data-cadastro')) {
+    if (!code) return show('Informe o código de convite.');
+    if (!cad.querySelector('[name=aceite]').checked) return show('Você precisa aceitar os termos para continuar.');
+    const st = ok(await sb.rpc('check_invite', { code }));
+    if (st === 'lotado') return show('As vagas do beta estão preenchidas no momento.');
+    if (st !== 'ok') return show('Código de convite inválido ou já utilizado.');
+  }
+  sessionStorage.setItem('mk-destino', destino);
+  if (code) sessionStorage.setItem('mk-convite', code); else sessionStorage.removeItem('mk-convite');
+  b.disabled = true;
+  const { error } = await clientePkce().auth.signInWithOAuth({ provider: 'google',
+    options: { redirectTo: new URL('/auth/callback', location.origin).href, scopes: 'openid email profile', queryParams: { prompt: 'select_account' } } });
+  if (error) { b.disabled = false; show(msgErro(error)); }
+});

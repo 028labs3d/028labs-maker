@@ -3,6 +3,10 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 export const configured = !SUPABASE_URL.includes('SEU-PROJETO') && !SUPABASE_ANON_KEY.includes('SUA-ANON');
 export const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+// Login com Google usa PKCE (o código volta para /auth/callback e só vira sessão neste navegador, com o verificador
+// guardado aqui). Cliente separado para não mudar o fluxo dos links de e-mail (confirmação e nova senha).
+// Mesma chave de armazenamento: a sessão trocada no callback é a que o app lê.
+export const clientePkce = () => window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: 'pkce', detectSessionInUrl: false } });
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -18,6 +22,7 @@ export function msgErro(e) {
     ['LIMITE_FEEDBACK', 'Você já enviou muitas mensagens hoje. Tente de novo amanhã.'],
     ['CONVITE_INVALIDO', 'Código de convite inválido ou já utilizado.'],
     ['BETA_LOTADO', 'As vagas do beta estão preenchidas no momento.'],
+    ['MUITAS_TENTATIVAS', 'Muitas tentativas com código errado. Espere uma hora e tente de novo.'],
     ['Database error saving new user', 'Não foi possível criar a conta: confira o código de convite.'],
     ['Invalid login credentials', 'E-mail ou senha incorretos.'],
     ['Email not confirmed', 'Confirme seu e-mail pelo link que enviamos antes de entrar.'],

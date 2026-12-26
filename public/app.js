@@ -705,7 +705,7 @@ const views = {
     ${(() => { // KPIs contados das mesmas listas exibidas abaixo, para não divergir das tabelas
       const hojeS = hoje(), proAtivo = u => u.plan === 'pro' && (!u.plan_expires_at || u.plan_expires_at.slice(0, 10) >= hojeS);
       const k = [[users.length, 'usuários'], [users.filter(u => u.is_beta).length, 'beta testers'], [users.filter(proAtivo).length, 'com Pro ativo'],
-        [users.filter(u => u.status === 'suspended').length, 'suspensos'], [invites.filter(i => i.uses_left > 0).length, 'convites com uso'],
+        [users.filter(u => u.status === 'suspended').length, 'suspensos'], [users.filter(u => u.status === 'pending').length, 'pendentes'], [invites.filter(i => i.uses_left > 0).length, 'convites com uso'],
         [users.reduce((t, u) => t + (Number(u.calculos) || 0), 0), 'cálculos'], [feedback.length, 'feedbacks']];
       return `<div class="stats">${k.map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>`; })()}
     <form data-form="admin-config" class="card row" novalidate>
@@ -726,7 +726,7 @@ const views = {
         <td><select name="plan" aria-label="Plano"><option value="free"${u.plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${u.plan === 'pro' ? ' selected' : ''}>Pro</option></select></td>
         <td><input name="expires" type="date" aria-label="Pro até" value="${u.plan_expires_at ? u.plan_expires_at.slice(0, 10) : ''}">${u.plan_expires_at ? '' : '<span class="small muted sem-exp">Sem expiração</span>'}</td>
         <td><input name="beta" type="checkbox" aria-label="Beta"${u.is_beta ? ' checked' : ''}></td>
-        <td><select name="status" aria-label="Status"><option value="active"${u.status === 'active' ? ' selected' : ''}>Ativo</option><option value="suspended"${u.status === 'suspended' ? ' selected' : ''}>Suspenso</option></select></td>
+        <td><select name="status" aria-label="Status">${u.status === 'pending' ? '<option value="pending" selected>Pendente (sem convite)</option>' : ''}<option value="active"${u.status === 'active' ? ' selected' : ''}>Ativo</option><option value="suspended"${u.status === 'suspended' ? ' selected' : ''}>Suspenso</option></select></td>
         <td><button class="btn sm" data-action="admin-save" data-id="${esc(u.id)}">Salvar</button></td></tr>`).join('')}</tbody></table></div></div>
     <div class="card"><h3>Feedbacks</h3>${feedback.length ? feedback.map(f => `<div class="kv"><span><span class="badge">${esc(f.kind)}</span> ${esc(f.message)}<br><span class="small muted">${esc(f.email)} · ${fmtData(f.created_at)}${f.page ? ' · ' + esc(f.page) : ''}</span></span></div>`).join('') : '<p class="muted">Nenhum feedback ainda.</p>'}</div>`;
   },
@@ -1266,6 +1266,12 @@ async function importarBackup(file) {
   toast(`Backup importado: ${b.materials.length} filamento(s), ${b.printers.length} impressora(s) e ${b.calculations.length} orçamento(s).`);
 }
 const forms = {
+  async convite(fd) {
+    const codigo = String(fd.get('codigo') || '').trim().slice(0, 40); if (!codigo) return toast('Informe o código de convite.');
+    const r = ok(await sb.rpc('resgatar_convite', { codigo }));
+    if (r !== 'ok') return toast('Código de convite inválido ou já utilizado.');
+    sessionStorage.removeItem('mk-convite'); location.reload();
+  },
   async compra(fd) {
     const materialId = String(fd.get('materialId') || ''), peso = num(fd.get('peso')), preco = num(fd.get('preco'));
     if (!S.materials.some(m => m.id === materialId) || !(peso > 0) || !(preco > 0)) return toast('Informe filamento, peso e preço pago.');
@@ -1450,7 +1456,7 @@ window.addEventListener('hashchange', () => { S.lastRoute = S.route; S.editRow =
 (async function boot() {
   if (!configured) { view.innerHTML = alerta('Plataforma ainda não configurada: preencha public/config.js (veja docs/DEPLOY.md).', 'warn'); return; }
   const { data } = await sb.auth.getSession();
-  if (!data.session) return location.replace('auth.html');
+  if (!data.session) return location.replace('auth.html?next=' + encodeURIComponent(location.pathname + location.hash)); // volta para a tela pedida
   S.user = data.session.user;
   // Sessão encerrada sem clicar em Sair = expirou: volta ao login avisando que o rascunho foi mantido.
   sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT' || !session) location.replace(S.saindo ? './' : 'auth.html?expirou=1'); });
@@ -1459,6 +1465,17 @@ window.addEventListener('hashchange', () => { S.lastRoute = S.route; S.editRow =
   addEventListener('offline', rede); addEventListener('online', rede); rede();
   document.getElementById('side-email').textContent = S.user.email;
   try { await carregar(); } catch (e) { view.innerHTML = alerta(msgErro(e)); return; }
+  if (S.profile.status === 'pending') { // entrou pelo Google sem convite: sem acesso até resgatar um
+    const sug = sessionStorage.getItem('mk-convite') || '';
+    if (sug) { // convite digitado em "Criar conta com Google": resgata sozinho (uma vez)
+      sessionStorage.removeItem('mk-convite');
+      try { if (ok(await sb.rpc('resgatar_convite', { codigo: sug })) === 'ok') return location.reload(); } catch {}
+    }
+    view.innerHTML = `<div class="card narrow-card"><h2>Falta o convite</h2><p>O MakerLab está em beta fechado. Informe o código de convite para liberar sua conta.</p>
+      <form data-form="convite" class="row" novalidate><div><label for="cv-code">Código de convite</label><input id="cv-code" name="codigo" maxlength="40" autocomplete="off" required value="${esc(sug)}"></div>
+      <button class="btn" type="submit">Liberar acesso</button></form><p class="small"><button class="btn link" data-action="sair">Sair</button></p></div>`;
+    return;
+  }
   if (S.profile.status !== 'active') {
     view.innerHTML = `<div class="card"><h2>Conta suspensa</h2><p>Seu acesso está suspenso. Se acha que é um engano, responda o e-mail de convite.</p><button class="btn" data-action="sair">Sair</button></div>`;
     return;

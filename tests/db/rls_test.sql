@@ -153,4 +153,62 @@ do $$ begin
   then raise exception 'conta não apagada em cascata'; end if;
 end $$;
 \echo ok 11 rate limit e exclusão de conta
+-- 14. Google sem convite: entra como pendente e não vê nem grava nada
+set role supabase_auth_admin;
+insert into auth.users (id,email,raw_user_meta_data,raw_app_meta_data) values
+  ('44444444-4444-4444-4444-444444444444','g@g','{"email_verified":true}','{"provider":"google"}');
+reset role;
+do $$ begin if (select status from profiles where email='g@g') <> 'pending' then raise exception 'google sem convite não ficou pendente'; end if; end $$;
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+select pg_temp.expect_error($$insert into materials (nome, peso_rolo, preco_rolo) values ('x', 1000, 1)$$, 'row-level security');
+do $$ begin if (select count(*) from calculations) <> 0 or (select count(*) from user_settings) <> 0 then raise exception 'pendente enxerga dados'; end if; end $$;
+select pg_temp.expect_error($$update profiles set status = 'active' where id = auth.uid()$$, 'permission denied');
+reset role;
+\echo ok 14 google sem convite fica pendente e bloqueado
+
+-- 15. Resgate de convite: erro conta tentativa; 10 erros em 1h bloqueiam; convite certo libera
+insert into invites (code, uses_left, grants_beta) values ('GOOGLE1', 1, true);
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+do $$ begin if resgatar_convite('ERRADO') <> 'invalido' then raise exception 'resgate errado aceito'; end if; end $$;
+reset role;
+update profiles set convite_falhas = 10, convite_falha_em = now() where email = 'g@g';
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+select pg_temp.expect_error($$select resgatar_convite('GOOGLE1')$$, 'MUITAS_TENTATIVAS');
+reset role;
+update profiles set convite_falhas = 0 where email = 'g@g';
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+do $$ begin if resgatar_convite('google1') <> 'ok' then raise exception 'resgate certo recusado'; end if; end $$;
+insert into materials (nome, peso_rolo, preco_rolo) values ('liberado', 1000, 1);
+reset role;
+do $$ begin
+  if (select status||plan||is_beta::text from profiles where email='g@g') <> 'activeprotrue' then raise exception 'resgate não liberou como beta'; end if;
+  if (select uses_left from invites where code='GOOGLE1') <> 0 then raise exception 'convite não consumido'; end if;
+end $$;
+set role anon;
+select pg_temp.expect_error($$select resgatar_convite('GOOGLE1')$$, 'permission denied');
+reset role;
+\echo ok 15 resgate de convite com limite de tentativas
+
+-- 16. E-mail não verificado no provedor social é recusado (cadastro e vínculo de identidade)
+set role supabase_auth_admin;
+select pg_temp.expect_error($$insert into auth.users (id,email,raw_user_meta_data,raw_app_meta_data) values ('55555555-5555-5555-5555-555555555555','n@n','{"email_verified":false}','{"provider":"google"}')$$, 'EMAIL_NAO_VERIFICADO');
+select pg_temp.expect_error($$insert into auth.identities (user_id, provider, identity_data) values ('22222222-2222-2222-2222-222222222222','google','{}')$$, 'EMAIL_NAO_VERIFICADO');
+insert into auth.identities (user_id, provider, identity_data) values ('22222222-2222-2222-2222-222222222222','google','{"email_verified":true}');
+reset role;
+\echo ok 16 provedor social exige e-mail verificado
+
+-- 17. IDOR: um usuário não lê, altera nem apaga registro de outro, mesmo sabendo o id
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+do $$ declare alvo uuid; n int; begin
+  reset role; select id into alvo from materials where user_id = '22222222-2222-2222-2222-222222222222' limit 1;
+  if alvo is null then insert into materials (user_id, nome, peso_rolo, preco_rolo) values ('22222222-2222-2222-2222-222222222222','de b',1000,1) returning id into alvo; end if;
+  perform pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+  if exists (select 1 from materials where id = alvo) then raise exception 'IDOR leitura'; end if;
+  update materials set nome = 'roubado' where id = alvo; get diagnostics n = row_count; if n <> 0 then raise exception 'IDOR update'; end if;
+  delete from materials where id = alvo; get diagnostics n = row_count; if n <> 0 then raise exception 'IDOR delete'; end if;
+  reset role;
+  if (select nome from materials where id = alvo) = 'roubado' then raise exception 'IDOR alterou'; end if;
+end $$;
+reset role;
+\echo ok 17 IDOR bloqueado (leitura, alteração e exclusão)
 \echo TODOS OS TESTES DE BANCO PASSARAM

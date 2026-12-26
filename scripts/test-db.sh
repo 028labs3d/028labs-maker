@@ -12,6 +12,7 @@ P="psql -h $DIR -p $PORT -U postgres -X -q -v ON_ERROR_STOP=1"
 $RUN $P -c 'create database t' >/dev/null
 $RUN $P -d t -f tests/db/stub_auth.sql >/dev/null
 for f in supabase/migrations/*.sql; do $RUN $P -d t -f "$f" >/dev/null; done
+$RUN $P -d t -f supabase/migrations/003_login_google.sql >/dev/null 2>&1 && echo "ok 0 migração 003 roda duas vezes (idempotente)"
 $RUN $P -d t -t -A -f tests/db/rls_test.sql | grep -E "^(ok|TODOS)"
 
 # Corrida nos limites do plano: 2 gravações simultâneas de um usuário Free com 2 de 3 materiais -> só 1 pode passar.

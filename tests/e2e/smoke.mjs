@@ -13,7 +13,8 @@ const csp = fs.readFileSync(path.join(root, '_headers'), 'utf8').match(/Content-
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
-  const f = path.join(root, u.pathname === '/' ? 'index.html' : u.pathname);
+  let f = path.join(root, u.pathname === '/' ? 'index.html' : u.pathname);
+  if (!fs.existsSync(f) && fs.existsSync(f + '.html')) f += '.html'; // como o Cloudflare: /auth/callback → auth/callback.html
   if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream', 'content-security-policy': csp });
   fs.createReadStream(f).pipe(res);
@@ -571,6 +572,55 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(novos.filter(t => t === 'materials').length === 2 && novos.includes('printers'), 'conta vazia: exemplos criam 2 filamentos e 1 impressora');
   check((await page.inputValue('#c-imp')) !== '' && (await page.inputValue('select[name^=mat-]')) !== '', 'conta vazia: calculadora já usa os exemplos');
   check(erros.length === 0, 'conta vazia: sem erros de JS' + (erros.length ? ': ' + erros.join(' | ') : ''));
+  await ctx.close();
+}
+{ // Login com Google: botão pede escopos básicos e volta para /auth/callback; callback valida o código e o destino
+  const ctx = await browser.newContext(); const page = await ctx.newPage(); const erros = []; let authorize = null, trocas = 0;
+  page.on('pageerror', e => erros.push(e.message));
+  await page.route('https://test.supabase.co/**', supabaseMock); // rota mais nova vence: as específicas vêm depois
+  await page.route('https://test.supabase.co/auth/v1/authorize**', r => { authorize = new URL(r.request().url()); return r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }); });
+  await page.route('https://test.supabase.co/auth/v1/token**', r => { trocas++; const b = JSON.parse(r.request().postData() || '{}');
+    if (b.auth_code !== 'codigo-valido-123') return r.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"invalid_grant","error_description":"bad"}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer', expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: UID, email: 'maker@teste.dev', aud: 'authenticated' } }) }); });
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test';" }));
+  await page.goto(base + '/auth.html?next=' + encodeURIComponent('//evil.com'));
+  await page.click('#f-entrar [data-google]'); await page.waitForURL(/authorize/);
+  check(authorize && authorize.searchParams.get('provider') === 'google' && authorize.searchParams.get('redirect_to') === base + '/auth/callback'
+    && authorize.searchParams.get('scopes') === 'openid email profile' && authorize.searchParams.get('code_challenge_method')?.toLowerCase() === 's256', 'Google: escopos básicos, PKCE S256 e retorno em /auth/callback');
+  await page.goto(base + '/404.html');
+  check(await page.evaluate(() => sessionStorage.getItem('mk-destino')) === '/app.html', 'Google: destino externo (//evil.com) vira /app.html');
+  await page.goto(base + '/auth/callback?code=codigo-falso-999'); await page.waitForURL(/auth\.html\?erro=google/);
+  check(await page.isVisible('text=Não foi possível entrar com o Google'), 'Google: código inválido volta ao login com erro');
+  await page.goto(base + '/auth/callback?error=server_error&error_description=EMAIL_NAO_VERIFICADO'); await page.waitForURL(/erro=email/);
+  check(await page.isVisible('text=e-mail verificado'), 'Google: e-mail não verificado mostra aviso próprio');
+  await page.goto(base + '/auth/callback'); await page.waitForURL(/erro=google/);
+  check(trocas === 1, 'Google: callback sem código nem tenta trocar');
+  await page.goto(base + '/auth.html?next=' + encodeURIComponent('/app.html#/materiais')); await page.click('#f-entrar [data-google]'); await page.waitForURL(/authorize/);
+  await page.goto(base + '/auth/callback?code=codigo-valido-123'); await page.waitForURL(/app\.html#\/materiais/);
+  check(!page.url().includes('code='), 'Google: código válido entra e volta para a tela pedida (sem o código na URL)');
+  check(erros.length === 0, 'Google: sem erros de JS' + (erros.length ? ': ' + erros.join(' | ') : ''));
+  await ctx.close();
+}
+{ // Google sem convite: conta pendente vê só a tela de convite
+  const antes = db.profiles; db.profiles = [{ ...antes[0], status: 'pending', is_admin: false }]; rpc.resgatar_convite = 'invalido';
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await page.route('https://test.supabase.co/**', supabaseMock);
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test';" }));
+  await page.goto(base + '/auth.html');
+  await page.evaluate(uid => localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer',
+    expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email: 'maker@teste.dev', aud: 'authenticated' } })), UID);
+  await page.goto(base + '/app.html#/materiais'); await page.waitForSelector('text=Falta o convite');
+  await page.fill('#cv-code', 'ERRADO'); await page.click('[data-form=convite] button[type=submit]');
+  await page.waitForSelector('text=Código de convite inválido', { timeout: 5000 }).catch(() => {});
+  check(await page.isVisible('text=Código de convite inválido') && (await page.textContent('#view')).includes('Falta o convite'), 'pendente: só vê a tela de convite; código errado avisa');
+  db.profiles = antes; delete rpc.resgatar_convite; await ctx.close();
+}
+{ // Visitante sem login vai ao login guardando a tela pedida
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test';" }));
+  await page.goto(base + '/app.html#/historico'); await page.waitForURL(/auth\.html\?next=/);
+  check(decodeURIComponent(page.url().split('next=')[1]) === '/app.html#/historico', 'anônimo: app manda para o login com next=/app.html#/historico');
   await ctx.close();
 }
 await browser.close(); server.close();
