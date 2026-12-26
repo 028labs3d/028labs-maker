@@ -161,3 +161,12 @@ test('barra no kit: ajusta o preço do kit (valor de vitrine do kit) e o pedido 
   assert.equal(s1.precoKit, K); assert.ok(Math.abs(s1.preco - 2 * K) < 0.011, `pedido ${s1.preco} ≠ 2 × ${K}`); assert.ok(s1.ajustado);
   assert.ok(!ped({ categoria: 'social', unit: s0.lim.baseKit / 10, kit: s0.lim.baseKit }).ajustado);
 });
+
+test('kit só aparece quando o pedido tem um kit inteiro: 1 peça com kit de 10 é venda por peça', () => {
+  const mats = [{ id: 'm1', nome: 'PLA', pesoRolo: 1000, precoRolo: 60 }];
+  const ped = q => E.calcPedidoCore({ quantidade: q, tempoImpressao: 1.6, materiaisItens: [{ lineId: 'a', materialId: 'm1', peso: 28.23 }],
+    pecasPorAnuncio: 1, pecasPorKitSocial: 10, categoriaVenda: 'social' }, E.DEFAULT_CONFIG, null, null, [], [], mats).categorias.social;
+  const um = ped(1), dez = ped(10);
+  assert.equal(um.kitSocial, 1); assert.equal(um.precoKit, um.unit); assert.ok(Math.abs(um.preco - um.unit) < 0.011);
+  assert.equal(dez.kitSocial, 10); assert.ok(dez.precoKit > 0);
+});

@@ -252,7 +252,9 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const tileML = await page.textContent('.canal-tile[data-canal^=canal-mercadolivre]');
   check(/Clássico R\$ [\d,.]+ · Premium R\$/.test(tileML.replace(/\u00a0/g, ' ')), 'Mercado Livre: quadro rotula Clássico e Premium');
   await canal('direta');
-  await page.fill('#c-kit', '4'); await page.fill('#c-kits', '3');
+  await page.fill('#c-qtd', '1'); await page.fill('#c-kits', '3');
+  check(!(await page.textContent('#calc-result')).includes('Preço de vitrine do kit') && !(await page.textContent('.canal-tile[data-canal=direta]')).includes('/kit'), 'Kit: pedido de 1 peça não mostra preço de kit');
+  await page.fill('#c-qtd', '6'); await page.fill('#c-kit', '4');
   const resK = await page.textContent('#calc-result');
   check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');
   { const rot = await page.textContent('.resumo-rot'), tile = (await page.textContent('.canal-tile[data-canal=direta]')).replace(/\u00a0/g, ' ');

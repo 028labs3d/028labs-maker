@@ -470,7 +470,8 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
   const margemMinEcom = cfgMarketplace(cfg).percMargemMinima || 0;
   for (let i = 0; i < 60 && precoAnuncio > 0 && pricingEcom.pisoValido && pricingEcom.breakdown(precoAnuncio * anuncios).margemReal < margemMinEcom - 1e-9; i++) precoAnuncio = vitrineAcima(precoAnuncio + 0.01);
   // Kit nas redes sociais: só informativo (valor de vitrine do kit), não muda o total do pedido.
-  const kitSocial = Math.max(1, Math.floor(p.pecasPorKitSocial||1));
+  // kit só vale quando o pedido tem pelo menos um kit inteiro; abaixo disso é venda por peça (sem preço de kit na tela)
+  const kitConfig = Math.max(1, Math.floor(p.pecasPorKitSocial||1)), kitSocial = qtd >= kitConfig ? kitConfig : 1;
   const fatorMinima = 1 - (cfg.descMinima||0);
   // Venda mínima no marketplace: o anúncio com o mesmo desconto da venda mínima, nunca abaixo do piso do marketplace.
   const precoAnuncioMinimo = anuncios > 0 ? arredondar90((pricingEcom.recomendado.preco / anuncios) * fatorMinima + acrescimoPeca * kit, pisoAnuncio) : 0;
@@ -492,6 +493,7 @@ function calcPedidoCore(p, cfg, mat, imp, extrasCat, canaisCat, materiaisCat){
     m.precoKit = precoKitSocial(m.faixa.de * kitSocial, pisoPecaSocial * kitSocial, m.faixa.de * kitSocial); }
   categorias.social.precoKit = precoKitSocial(socialUnitBruto * kitSocial, pisoPecaSocial * kitSocial, categorias.social.unit * kitSocial);
   if (!(qtd > 0)) categorias.minima.precoKit = 0;
+  if (kitSocial === 1) { categorias.social.precoKit = categorias.social.unit; if (qtd > 0) categorias.minima.precoKit = categorias.minima.unit; } // sem kit: "kit" = 1 peça
   // MAKER: controle deslizante — limites por peça (venda direta) e por anúncio (marketplace): do mínimo com margem
   // mínima até 200% do sugerido. p.precoAjuste = { categoria: 'social'|'ecommerce', unit } troca o preço da categoria.
   // limites da barra (Custos e margens): até X% abaixo do piso (o "Para decidir" avisa em vermelho) e até Y% do sugerido
