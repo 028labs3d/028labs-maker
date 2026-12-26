@@ -295,26 +295,31 @@ async function copiar(texto) {
     let okc = false; try { okc = document.execCommand('copy'); } catch { /* sem área de transferência */ } ta.remove(); return okc;
   }
 }
-function imprimirPdf(d, r, cod) {
-  const v = valoresOrc(r), q = d.quantidade, mats = nomesMateriais(d), neg = negocio();
-  const contato = ['documento', 'telefone', 'email', 'cidade', 'site'].map(orc).filter(Boolean);
-  const cond = [['Prazo de produção', orc('prazo')], ['Pagamento', orc('pagamento')], ['Validade', `${validadeDias()} dias (até ${somarDias(d.data, validadeDias())})`]].filter(c => c[1]);
+function imprimirPdf(d, r, cod) { // só dados do cliente: preço, quantidade e condições; nada de custo, margem ou comissão
+  const v = valoresOrc(r), q = d.quantidade, mats = nomesMateriais(d), neg = negocio(), site = orc('site'), validoAte = somarDias(d.data, validadeDias());
+  const contato = [orc('telefone'), orc('email'), orc('cidade'), orc('documento')].filter(Boolean);
+  const cond = [['Validade', `${validadeDias()} dias (até ${validoAte})`], ['Prazo de produção', orc('prazo')], ['Formas de pagamento', orc('pagamento')]].filter(c => c[1]);
   const linha = (rot, val, cls = '') => `<tr class="${cls}"><td>${rot}</td><td class="num">${val}</td></tr>`;
   document.getElementById('print-area').innerHTML = `<div class="pdf-doc">
     <header class="pdf-head">
-      <div><div class="pdf-brand">${esc(neg || 'Seu negócio')}</div>${contato.map(c => `<div class="pdf-contato">${esc(c)}</div>`).join('')}</div>
-      <div class="pdf-id"><div class="pdf-title">ORÇAMENTO</div>${cod ? `<div>Nº <b>${cod}</b></div>` : ''}<div>Emissão: ${fmtData(d.data + 'T00:00:00')}</div><div>Válido até: ${somarDias(d.data, validadeDias())}</div></div>
+      <div class="pdf-emp"><div class="pdf-brand">${esc(neg || 'Seu negócio')}</div>${site ? `<div class="pdf-site">${esc(site)}</div>` : ''}
+        ${contato.length ? `<div class="pdf-contato">${contato.map(esc).join(' · ')}</div>` : ''}</div>
+      <div class="pdf-id"><div class="pdf-title">ORÇAMENTO</div>${cod ? `<div>Nº <b>${esc(cod)}</b></div>` : ''}<div>Emissão: <b>${fmtData(d.data + 'T00:00:00')}</b></div><div>Validade: <b>${validoAte}</b></div></div>
     </header>
     ${d.cliente ? `<section class="pdf-cli"><span class="pdf-rot">Cliente</span><b>${esc(d.cliente)}</b></section>` : ''}
-    <table class="pdf-tab"><thead><tr><th>Descrição</th><th class="num">Qtd.</th><th class="num">Valor unit.</th><th class="num">Total</th></tr></thead>
+    <table class="pdf-tab"><colgroup><col class="c-desc"><col class="c-qtd"><col class="c-un"><col class="c-tot"></colgroup>
+      <thead><tr><th>Descrição</th><th class="ctr">Qtd.</th><th class="num">Valor unit.</th><th class="num">Total</th></tr></thead>
       <tbody><tr><td><b>${esc(d.nome || 'Peça personalizada sob encomenda')}</b><div class="pdf-sub">Impressão 3D${mats.length ? ' · ' + esc(mats.join(', ')) : ''}</div></td>
-        <td class="num">${q}</td><td class="num">${fmtR(v.subtotal / q)}</td><td class="num">${fmtR(v.subtotal)}</td></tr></tbody></table>
+        <td class="ctr">${q}</td><td class="num">${fmtR(v.subtotal / q)}</td><td class="num">${fmtR(v.subtotal)}</td></tr></tbody></table>
     <table class="pdf-totais"><tbody>
       ${linha('Subtotal', fmtR(v.subtotal))}${v.desconto ? linha('Desconto', '-' + fmtR(v.desconto)) : ''}${r.freteCliente > 0 ? linha('Frete', fmtR(r.freteCliente)) : ''}
       ${linha('TOTAL', fmtR(r.totalCliente), 'pdf-total')}</tbody></table>
-    <section class="pdf-cond"><span class="pdf-rot">Condições</span>${cond.map(([k, x]) => `<div><b>${k}:</b> ${esc(x)}</div>`).join('')}</section>
+    <section class="pdf-cond"><span class="pdf-rot">Condições</span>${cond.map(([k, x]) => `<p><b>${k}:</b> ${esc(x)}</p>`).join('')}</section>
     ${d.observacoes ? `<section class="pdf-cond"><span class="pdf-rot">Observações</span><p class="pdf-obs">${esc(d.observacoes)}</p></section>` : ''}
-    <footer class="pdf-foot">Orçamento sujeito à confirmação de disponibilidade de material. Valores válidos até a data indicada.</footer></div>`;
+    <footer class="pdf-foot">Obrigado pela preferência!${neg ? ` • ${esc(neg)}${site ? ` (${esc(site)})` : ''}` : ''}${isPro() ? '' : '<div class="pdf-powered">Powered by MakerLab</div>'}</footer></div>`;
+  // título vira o nome sugerido do arquivo; sem o título "Painel - MakerLab" e a URL do app
+  const titulo = document.title; document.title = ['Orcamento', cod, d.cliente].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, '');
+  window.addEventListener('afterprint', () => { document.title = titulo; }, { once: true });
   window.print();
 }
 const pedidoDe = id => { const c = S.calcs.find(x => x.id === id); if (!c) return null; const d = normalizeDraft(structuredClone(c.input)); if (!c.input?.data) d.data = c.created_at.slice(0, 10); return d; };
