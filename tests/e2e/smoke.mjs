@@ -254,6 +254,8 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.fill('#c-kit', '4'); await page.fill('#c-kits', '3');
   const resK = await page.textContent('#calc-result');
   check(resK.includes('(kit de 4)') && resK.includes('kit de 3:'), 'P2: kits no marketplace e nas redes sociais');
+  { const rot = await page.textContent('.resumo-rot'), tile = (await page.textContent('.canal-tile[data-canal=direta]')).replace(/\u00a0/g, ' ');
+    check(rot.includes('Preço de vitrine do kit (3 peças)') && /R\$ [\d,.]+ \/kit de 3/.test(tile), 'Kit na venda direta: destaque e quadro mostram o preço do kit'); }
   await page.fill('#c-mo', '12');
   const res12 = (await page.textContent('#det-preco')).replace(/\u00a0/g, ' ');
   check(res12.includes('Lucro no bolso') && res12.includes('Ver detalhes do cálculo') && res12.includes('Total de taxas e despesas') && res12.includes('Para decidir') && res12.includes('Prejuízo só abaixo de') && /Preço (saudável|apertado|arriscado)/.test(res12) && /Preço calculado: R\$ [\d,.]+/.test(res12), 'Resumo do preço sempre visível: vitrine, calculado, taxas e leituras para decidir');
@@ -470,7 +472,12 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   const tx = async sel => (await page.textContent(sel)).replace(/\u00a0/g, ' ');
   const wizNext = () => page.click('form[data-form=wiz] [type=submit]');
   await page.goto(base + '/app.html#/config'); await abrirCfg(page); await page.waitForTimeout(150);
-  check(await page.locator('form[data-form=params] fieldset.grupo').count() === 5, 'Config: parâmetros organizados em 5 grupos');
+  check(await page.locator('form[data-form=params] fieldset.grupo').count() === 6, 'Config: parâmetros organizados em 6 grupos');
+  { await page.fill('#p-ajusteMaxPct', '150'); await page.fill('#p-ajusteAbaixoPisoPct', '0'); await page.click('form[data-form=params] [type=submit]'); await page.waitForTimeout(300);
+    await page.goto(base + '/app.html#/calc'); await page.waitForSelector('#calc-form'); await page.fill('[name^=peso]', '120').catch(() => {}); await page.fill('#c-h', '5'); await page.waitForTimeout(300);
+    const esc = (await page.textContent('#aj-esc')).replace(/\u00a0/g, ' ');
+    check(esc.includes('(150%)') && esc.includes('(−0%)'), 'Config: limites da barra de ajuste vêm de Custos e margens');
+    await page.goto(base + '/app.html#/config'); await abrirCfg(page); await page.fill('#p-ajusteMaxPct', '200'); await page.fill('#p-ajusteAbaixoPisoPct', '10'); await page.click('form[data-form=params] [type=submit]'); await page.waitForTimeout(300); }
   const mkAntes = await page.textContent('#mk-live');
   await page.fill('#p-percMargem', '50'); await page.waitForTimeout(50);
   check((await page.textContent('#mk-live')) !== mkAntes && (await page.textContent('#mk-live')).includes('×'), 'Config: markup explicado e atualizado ao vivo');

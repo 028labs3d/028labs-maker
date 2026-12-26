@@ -130,3 +130,24 @@ test('ajuste manual: kit soma as peças já em vitrine (anúncio = peça × kit)
   const s = E.calcPedidoCore({ ...base, categoriaVenda: 'social', precoAjuste: { categoria: 'social', unit: 29.9 } }, cfg, null, null, [], canais, []);
   if (s.categorias.social.lim.min <= 29.9 && s.categorias.social.lim.max >= 29.9) assert.equal(s.categorias.social.precoKit, 59.8);
 });
+
+test('kit nas vendas diretas: kits inteiros pelo preço do kit, sobra avulsa; negociação nunca acima do cheio', () => {
+  const cfg = E.DEFAULT_CONFIG, mats = [{ id: 'm1', nome: 'PLA', pesoRolo: 1000, precoRolo: 60 }];
+  const ped = q => E.calcPedidoCore({ quantidade: q, tempoImpressao: 1.6, materiaisItens: [{ lineId: 'a', materialId: 'm1', peso: 28.23 }],
+    pecasPorAnuncio: 1, pecasPorKitSocial: 10, categoriaVenda: 'social' }, cfg, null, null, [], [], mats);
+  for (const q of [10, 25, 37]) {
+    const { social: s, minima: m } = ped(q).categorias, nk = Math.floor(q / 10);
+    assert.ok(Math.abs(s.preco - (nk * s.precoKit + (q - nk * 10) * s.unit)) < 0.011, `pedido ${q}: ${s.preco}`);
+    assert.ok(m.precoKit <= s.precoKit + 1e-9 && m.preco <= s.preco + 1e-9, `negociação ${q}: kit ${m.precoKit} > ${s.precoKit}`);
+  }
+  const p5 = ped(5).categorias.social; // menos peças que um kit: tudo avulso
+  assert.ok(Math.abs(p5.preco - 5 * p5.unit) < 0.011);
+});
+
+test('barra de ajuste: limites vêm de Custos e margens (padrão 200% e 10% abaixo do piso)', () => {
+  const mats = [{ id: 'm1', nome: 'PLA', pesoRolo: 1000, precoRolo: 100 }];
+  const ped = cfg => E.calcPedidoCore({ quantidade: 2, tempoImpressao: 3, materiaisItens: [{ lineId: 'a', materialId: 'm1', peso: 80 }], pecasPorAnuncio: 1, pecasPorKitSocial: 1, categoriaVenda: 'social' }, cfg, null, null, [], [], mats).categorias.social.lim;
+  const pad = ped(E.DEFAULT_CONFIG), out = ped({ ...E.DEFAULT_CONFIG, ajusteMaxPct: 150, ajusteAbaixoPisoPct: 0 });
+  assert.ok(Math.abs(pad.max - pad.base * 2) < 1e-9 && pad.min < pad.piso);
+  assert.ok(Math.abs(out.max - out.base * 1.5) < 1e-9 && Math.abs(out.min - Math.floor(out.piso * 100) / 100) < 1e-9);
+});

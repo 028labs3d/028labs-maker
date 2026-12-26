@@ -118,6 +118,7 @@ const GRUPOS_PARAMS = [
   ['Custos do negócio', 'O que entra no custo de produção, além de filamento e energia.', ['custosIndiretosHora', 'maoObraPadrao', 'percPerdas', 'percFalha']],
   ['Energia e impressora de referência', 'Usados quando o orçamento não escolhe uma impressora cadastrada.', ['precoKWh', 'potenciaPadraoW', 'valorImpressoraPadrao', 'vidaUtilPadrao', 'manutencaoMensalPadrao', 'horasMesPadrao']],
   ['Descontos', 'Preço mínimo para negociação e atacado nas vendas diretas.', ['descMinima', 'descAtacado', 'atacadoQtdMin']],
+  ['Barra de ajuste do preço', 'Até onde a barra da calculadora deixa subir ou descer o preço.', ['ajusteMaxPct', 'ajusteAbaixoPisoPct']],
 ];
 // Mesma regra para o formulário e a configuração rápida; null = válido
 function validarParams(c) {
@@ -149,6 +150,8 @@ const PARAMS = [
   ['percMargemMarketplace', 'Margem desejada — marketplace', 'pct', 'Costuma ser menor que a das vendas diretas, porque a comissão já pesa no preço e o comprador compara anúncios.'],
   ['percMargemMinimaMarketplace', 'Margem mínima — marketplace', 'pct', 'Piso de segurança dos anúncios.'],
   ['descMinima', 'Desconto do preço mínimo no marketplace', 'pct', 'Nas vendas diretas, o preço de negociação é o menor valor que ainda dá a margem mínima.'],
+  ['ajusteMaxPct', 'Máximo da barra (% do preço sugerido)', 'int', 'Padrão 200: a barra vai até o dobro do sugerido. Entre 100 e 500.'],
+  ['ajusteAbaixoPisoPct', 'Mínimo da barra (% abaixo do piso)', 'int', 'Padrão 10: a barra desce até 10% abaixo do piso de segurança. Entre 0 e 50.'],
   ['descAtacado', 'Desconto de atacado', 'pct', 'Aplicado nas vendas diretas a partir da quantidade abaixo.'],
   ['atacadoQtdMin', 'Atacado a partir de (peças)', 'num', '0 desliga o atacado.'],
   ['potenciaPadraoW', 'Impressora de referência: potência média (W)', 'num', 'Usada quando o orçamento não escolhe impressora.'],
@@ -618,7 +621,7 @@ const views = {
       ${somaCfg >= 1 ? alerta(`Impostos + operação + maior comissão dos canais + margem somam ${fmtP(somaCfg)}: com 100% ou mais não existe preço que feche a conta. Reduza algum percentual.`) : `<p class="small">Soma atual (impostos + operação + maior comissão + margem): <b>${fmtP(somaCfg)}</b> do preço. O resto cobre o custo de produção.</p>`}
       <details><summary>Como esses números viram preço</summary><ul class="small">
         <li><b>Margem desejada × mínima:</b> a desejada gera o preço sugerido; a mínima gera o <b>piso</b>, o menor preço que ainda dá lucro aceitável. Descontos nunca deveriam passar do piso.</li>
-        <li><b>Vitrine ,90:</b> os preços sugeridos são arredondados para terminar em ,90, sem ficar abaixo do piso.</li>
+        <li><b>Vitrine ,90:</b> os preços sugeridos são arredondados para terminar em ,90 (abaixo de R$ 5, de R$ 0,10 em R$ 0,10), sem ficar abaixo do piso. Em kit, o pedido cobra os kits inteiros pelo preço do kit.</li>
         <li><b>Reserva para falhas:</b> um percentual sobre material, energia e máquina para pagar reimpressões.</li>
         <li><b>Operação:</b> parte do preço para o trabalho de rotina (fatiar, tirar da mesa, embalar, atender).</li></ul></details>
       <div class="grid g3"><div><label for="p-perfil">Perfil de vendedor na Shopee <span class="hint">CPF com mais de 450 pedidos em 90 dias paga R$ 3 a mais por item vendido. CNPJ não paga esse adicional.</span></label>
@@ -838,7 +841,7 @@ function ajusteHtml(r, mk) {
     <div class="aj-trilho"><span class="aj-marca sug${lado(lim.base)}" data-left="${pos(lim.base)}"><span>Sugerido ${fmtR(lim.base)}</span></span>
     <input type="range" id="c-ajuste" data-cat="${k}" data-kit="${kit}" data-vals="${vals.join(' ')}" min="0" max="${vals.length - 1}" step="1" value="${i}" aria-valuetext="${fmtR(vals[i])}" aria-describedby="aj-esc">
     <span class="aj-marca min${lado(lim.piso)}" data-left="${pos(lim.piso)}"><span>Mínimo ${fmtR(lim.piso)}</span></span></div>
-    <div class="aj-esc small" id="aj-esc"><span>${fmtR(lim.min)} (−10%)</span><span>${fmtR(lim.max)} (200%)</span></div></div>`;
+    <div class="aj-esc small" id="aj-esc"><span>${fmtR(lim.min)} (−${cfg().ajusteAbaixoPisoPct}%)</span><span>${fmtR(lim.max)} (${cfg().ajusteMaxPct}%)</span></div></div>`;
 }
 function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinhas = '') {
   const fb = r.final, q = r.qtd || 1, mk = r.categoria === 'ecommerce', ch = mk ? ec.canal : null;
@@ -852,7 +855,7 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
   const ok = fb.margemReal + 1e-9 >= meta.percMargem, baixo = fb.margemReal < meta.percMargemMinima - 1e-9;
   const pill = (id, rot) => `<label class="pill${d.categoriaVenda === id ? ' on' : ''}"><input type="radio" name="categoriaVenda" value="${id}"${d.categoriaVenda === id ? ' checked' : ''}>${rot} <b>${fmtR(cat[id].unit)}</b></label>`;
   // Quadros de canal em cima (o escolhido com borda em degradê) e um cartão neutro com o preço; a cor do canal fica nos detalhes.
-  const id = mk && ch ? ch.id : 'direta', todos = [{ id: 'direta', nome: 'Venda direta', sub: `${fmtR(cat.social.unit)} /peça`, ac: ACENTO_DIRETA, ic: 'direta' },
+  const id = mk && ch ? ch.id : 'direta', todos = [{ id: 'direta', nome: 'Venda direta', sub: cat.social.kitSocial > 1 ? `${fmtR(cat.social.precoKit)} /kit de ${cat.social.kitSocial}` : `${fmtR(cat.social.unit)} /peça`, ac: ACENTO_DIRETA, ic: 'direta' },
     ...canaisEcom.map(x => { const e = x.id === id ? ec : calcular({ ...d, categoriaVenda: 'ecommerce', canalVendaId: x.id }).categorias.ecommerce;
       return { id: x.id, nome: x.nome, sub: `${fmtR(e.precoAnuncio)} /anúncio${e.kit > 1 ? ` (kit de ${e.kit})` : ''}`, ac: acento(x), ic: iconeCanal(x), preco: e.precoAnuncio }; })];
   const modalidade = m => esc(m.nome.replace(/^mercado\s*livre\s*[-—]?\s*/i, '') || m.nome);
@@ -868,8 +871,11 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
     <div class="resumo resumo-card t-${frente.ic}${anim}" data-canal="${esc(frente.id)}"${mk ? ` data-anuncio="${ec.precoAnuncio}"` : ''}>
     <input type="hidden" name="canalVendaId" value="${esc(mk && ch ? ch.id : d.canalVendaId)}">${mk ? '<input type="hidden" name="categoriaVenda" value="ecommerce">' : ''}
     <div class="resumo-top"><span class="simulando">Simulando: <b>${mk && ch ? esc(ch.nome) : `Venda direta · ${r.categoria === 'minima' ? 'negociação' : 'preço cheio'}`}</b></span><span class="badge">${mk ? esc(E.descreverFaixa(fb.faixa)) : 'sem comissão'}</span></div>
-    <span class="small resumo-rot">Preço de vitrine</span>
-    <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>
+    ${(() => { const kS = cat.social.kitSocial, ck = cat[r.categoria], emKit = !mk && !r.trava && kS > 1 && ck?.precoKit > 0; // kit: o destaque é o preço do kit
+      return emKit ? `<span class="small resumo-rot">Preço de vitrine do kit (${kS} peças)</span>
+    <div class="resumo-preco">${fmtR(ck.precoKit)} <span class="small">${fmtR(ck.precoKit / kS)} por peça${q !== kS ? ` · pedido de ${q} peças: ${fmtR(fb.preco)}` : ''}</span></div>`
+      : `<span class="small resumo-rot">Preço de vitrine</span>
+    <div class="resumo-preco">${fmtR(fb.preco)}${q > 1 ? ` <span class="small">${fmtR(fb.preco / q)} por peça</span>` : ''}</div>`; })()}
     ${ajusteHtml(r, mk)}
     ${frente.ic === 'ml' && mls.length > 1 ? `<div class="seg" role="group" aria-label="Modalidade do anúncio">${mls.map(m => `<button type="button" class="pill${m.id === id ? ' on' : ''}" data-action="deck" data-canal="${esc(m.id)}" aria-pressed="${m.id === id}">${modalidade(m)} <b>${fmtR(m.preco)}</b></button>`).join('')}</div>` : ''}
     ${mk ? '' : `<div class="seg">${pill('social', 'Preço cheio')}${pill('minima', 'Negociação')}</div>
@@ -892,7 +898,7 @@ function resumoPreco(d, r, c, ec, envF, fixoF, cat, kitS, canaisEcom, custoLinha
     ${r.freteCliente > 0 ? `<div class="kv"><span>Total cobrado do cliente (frete de ${fmtR(r.freteCliente)} não é lucro)</span><b>${fmtR(r.totalCliente)}</b></div>` : ''}
     </div>
     ${paraDecidir(fb, pricing, meta, hi, horas, porReal, q)}
-    <p class="small muted">Preço de vitrine é o calculado arredondado para terminar em ,90 (por peça nas vendas diretas, por anúncio no marketplace), sem nunca ficar abaixo do piso. É o valor que você anuncia; lucro e taxas acima já usam ele.</p></div></div>`;
+    <p class="small muted">Preço de vitrine é o calculado arredondado para terminar em ,90 (por peça ou kit nas vendas diretas, por anúncio no marketplace); abaixo de R$ 5 arredonda de R$ 0,10 em R$ 0,10. Nunca fica abaixo do piso. É o valor que você anuncia; lucro e taxas acima já usam ele.</p></div></div>`;
 }
 // Validações do preço atual: verde = ok, âmbar = atenção, vermelho = problema; cada uma com a leitura e o que fazer.
 function paraDecidir(fb, pricing, meta, hi, horas, porReal, q) {
@@ -1279,6 +1285,7 @@ const forms = {
   async params(fd) {
     const params = {};
     PARAMS.forEach(([k, , t]) => { const v = num(fd.get(k)); params[k] = t === 'pct' ? Math.min(v, 95) / 100 : v; });
+    params.ajusteMaxPct = Math.round(Math.min(500, Math.max(100, params.ajusteMaxPct || 200))); params.ajusteAbaixoPisoPct = Math.round(Math.min(50, Math.max(0, params.ajusteAbaixoPisoPct)));
     params.impedirPrecoAbaixoMinimo = !!fd.get('impedirPrecoAbaixoMinimo');
     const c = { ...E.DEFAULT_CONFIG, ...params };
     const erro = validarParams(c); if (erro) return toast(erro);
@@ -1420,7 +1427,7 @@ view.addEventListener('input', e => {
   if (e.target.id === 'c-ajuste') { // prévia leve enquanto arrasta (o resto atualiza ao soltar)
     const r = calcular(draftAjuste(e.target)), set = (sel, t) => { const x = document.querySelector(sel); if (x) x.textContent = t; };
     const v = valAjuste(e.target), k = num(e.target.dataset.kit); e.target.setAttribute('aria-valuetext', fmtR(v));
-    set('#aj-val', fmtR(v) + (k > 1 ? ` · kit de ${k}: ${fmtR(v * k)}` : '')); set('.resumo-preco', fmtR(r.final.preco)); set('#aj-luc', `lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})`);
+    set('#aj-val', fmtR(v) + (k > 1 ? ` · kit de ${k}: ${fmtR(v * k)}` : '')); set('.resumo-preco', fmtR(e.target.dataset.cat === 'social' && k > 1 ? v * k : r.final.preco)); set('#aj-luc', `lucro ${fmtR(r.final.lucro)} (${fmtP(r.final.margemReal)})`);
     return; }
   if (e.target.dataset.hist) { S.hist[e.target.dataset.hist] = e.target.value; const t = document.getElementById('hist-tabela'); t.innerHTML = histTabela(); rotular(t); return; }
   if (e.target.id === 'c-teste') { S.precoTeste = num(e.target.value); const d = S.draft, r = calcular(d), el = document.getElementById('comp-tab');
