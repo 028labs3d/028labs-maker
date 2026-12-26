@@ -573,3 +573,55 @@ textarea.auto-alt { resize: vertical; min-height: 2.5em; overflow: hidden; }
 /* login com Google */
 .btn-google { width: 100%; gap: 10px; background: var(--card); }
 .ou { display: flex; align-items: center; gap: 10px; margin: 14px 0; } .ou::before, .ou::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+
+/* ---------- tela de login: 2 colunas (marca | acesso); --marca troca a cor de destaque (white-label) ---------- */
+.auth-page { margin: 0; background: #fff; }
+[data-theme=dark] .auth-page { background: #0f172a; }
+.auth-split { display: grid; grid-template-columns: minmax(320px, 46%) 1fr; min-height: 100vh; }
+.auth-marca { --marca: #3b82f6; position: relative; overflow: hidden; color: #e2e8f0; padding: 48px clamp(28px, 5vw, 72px); display: flex; align-items: center;
+  background: radial-gradient(120% 80% at 0% 0%, #111827 0%, #0b1120 60%), #0b1120; isolation: isolate; }
+.auth-marca::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: .5;
+  background-image: linear-gradient(rgba(148,163,184,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.07) 1px, transparent 1px); background-size: 32px 32px;
+  -webkit-mask-image: radial-gradient(90% 70% at 30% 40%, #000, transparent); mask-image: radial-gradient(90% 70% at 30% 40%, #000, transparent); }
+.auth-nautilo { position: absolute; z-index: -1; width: min(78%, 520px); right: -12%; bottom: -14%; color: var(--marca); opacity: .16; }
+.auth-marca-in { max-width: 440px; }
+.auth-logo { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; margin-bottom: 36px; }
+.auth-logo img { height: 30px; width: auto; display: block; }
+.auth-logo span { font-weight: 700; font-size: .82rem; letter-spacing: .14em; text-transform: uppercase; color: #fff; padding-left: 12px; border-left: 2px solid var(--marca); }
+.auth-frase { font-size: clamp(1.5rem, 2.6vw, 2.1rem); line-height: 1.25; font-weight: 600; color: #f8fafc; margin: 0 0 28px; letter-spacing: -.01em; }
+.auth-chips { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.auth-chips li { padding: 12px 14px; border: 1px solid rgba(148,163,184,.18); border-left: 3px solid var(--marca); border-radius: 10px; background: rgba(17,24,39,.6); color: #94a3b8; font-size: .9rem; }
+.auth-chips strong { display: block; color: #f1f5f9; font-size: .95rem; margin-bottom: 2px; }
+.auth-main { display: flex; flex-direction: column; padding: 20px clamp(20px, 4vw, 48px) 40px; background: #fff; }
+[data-theme=dark] .auth-main { background: #0f172a; }
+.auth-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.auth-topo .theme-toggle { font-size: .9rem; color: var(--muted); padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; }
+.auth-voltar { color: var(--muted); text-decoration: none; } .auth-voltar:hover { color: var(--head); }
+.auth-box { width: 100%; max-width: 400px; margin: auto; padding: 32px 0; }
+.auth-box h2 { font-size: 1.6rem; margin-bottom: 20px; }
+.auth-box .btn[type=submit], .auth-box .btn-google { width: 100%; height: 46px; border-radius: 10px; font-size: .98rem; }
+.auth-box .btn-google { background: transparent; color: var(--head); border: 1px solid var(--line); font-weight: 600; }
+.auth-box .btn-google:hover { background: var(--blue-soft); }
+.auth-box input:not([type=checkbox]) { height: 44px; border-radius: 10px; }
+.auth-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 18px; color: var(--muted); }
+.auth-links a, .auth-box p.small a { color: var(--blue); }
+.senha-wrap { position: relative; }
+.senha-wrap input { padding-right: 84px; }
+.senha-ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--muted); font: inherit; font-size: .82rem; font-weight: 600; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.senha-ver:hover, .senha-ver:focus-visible { color: var(--blue); background: var(--blue-soft); }
+/* autofill do navegador: mantém a cor do campo e o texto nítido (sem o amarelo/azul de "campo travado") */
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--graphite); caret-color: var(--graphite); -webkit-box-shadow: 0 0 0 1000px var(--field) inset; box-shadow: 0 0 0 1000px var(--field) inset; transition: background-color 9999s; }
+@media (max-width: 860px) {
+  .auth-split { grid-template-columns: 1fr; }
+  .auth-marca { padding: 28px 20px 24px; }
+  .auth-logo { margin-bottom: 16px; }
+  .auth-frase { font-size: 1.25rem; margin-bottom: 14px; }
+  .auth-chips { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .auth-chips li { padding: 8px 10px; font-size: 0; } /* no celular, só o título do benefício */
+  .auth-chips strong { font-size: .82rem; margin: 0; }
+  .auth-nautilo { width: 70%; right: -20%; bottom: -40%; }
+  .auth-box { padding: 20px 0; }
+}
+[data-theme=dark] .auth-main { border-left: 1px solid #1e293b; }
+@media (max-width: 860px) { .auth-chips li { display: flex; align-items: center; } [data-theme=dark] .auth-main { border-left: 0; border-top: 1px solid #1e293b; } }

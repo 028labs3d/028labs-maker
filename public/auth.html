@@ -8,10 +8,23 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <script src="theme.js"></script>
 </head>
-<body>
-<header class="site-header"><div class="container"><a class="logo" href="./"><img class="logo-img" src="logo.svg" alt="028Labs" width="116" height="26"><small>MakerLab</small></a><button type="button" class="theme-toggle" data-theme-toggle>Tema</button></div></header>
-<main class="narrow">
-  <div class="card">
+<body class="auth-page">
+<div class="auth-split">
+  <aside class="auth-marca" id="auth-marca">
+    <svg class="auth-nautilo" aria-hidden="true" viewBox="-70 -106 240 376" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M0 0a4 4 0 0 1 4 4a4 4 0 0 1 -4 4a8 8 0 0 1 -8 -8a12 12 0 0 1 12 -12a20 20 0 0 1 20 20a32 32 0 0 1 -32 32a52 52 0 0 1 -52 -52a84 84 0 0 1 84 -84a136 136 0 0 1 136 136a220 220 0 0 1 -220 220"/></svg>
+    <div class="auth-marca-in">
+      <a class="auth-logo" href="./"><img id="marca-logo" src="logo.svg" alt="028Labs" width="132" height="30"><span id="marca-nome">MakerLab</span></a>
+      <p class="auth-frase" id="marca-frase">Precifique cada peça 3D sabendo quanto sobra no seu bolso.</p>
+      <ul class="auth-chips">
+        <li><strong>Canais</strong> Venda direta, Shopee, Mercado Livre e TikTok Shop</li>
+        <li><strong>Margem real</strong> Taxas, impostos e custos já descontados</li>
+        <li><strong>BI do negócio</strong> Vendas, lucro e produtos que mais rendem</li>
+      </ul>
+    </div>
+  </aside>
+<main class="auth-main">
+  <div class="auth-topo"><a class="auth-voltar small" href="./">← Voltar ao site</a><button type="button" class="theme-toggle" data-theme-toggle>Tema</button></div>
+  <div class="auth-box">
     <div id="msg" aria-live="polite"></div>
     <p id="reenviar" class="hidden"><button type="button" class="btn ghost sm" id="btn-reenviar">Reenviar e-mail de confirmação</button></p>
 
@@ -20,9 +33,9 @@
       <button type="button" class="btn ghost btn-google" data-google><svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.8c-.5-1.4-.8-3-.8-4.8s.3-3.3.8-4.8l-7.8-6C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.7-4.1-13.6-9.7l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg> Entrar com Google</button>
       <p class="ou small muted"><span>ou com e-mail</span></p>
       <div class="field"><label for="e-email">E-mail</label><input id="e-email" name="email" type="email" autocomplete="email" required></div>
-      <div class="field"><label for="e-senha">Senha</label><input id="e-senha" name="senha" type="password" autocomplete="current-password" required><button type="button" class="btn link small" data-toggle-senha="e-senha" aria-pressed="false">Mostrar senha</button></div>
+      <div class="field"><label for="e-senha">Senha</label><div class="senha-wrap"><input id="e-senha" name="senha" type="password" autocomplete="current-password" required><button type="button" class="senha-ver" data-toggle-senha="e-senha" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
       <button class="btn" type="submit">Entrar</button>
-      <p class="small"><a href="?modo=recuperar">Esqueci minha senha</a> · <a href="?modo=cadastro">Criar conta</a></p>
+      <p class="auth-links small"><a href="?modo=recuperar">Esqueci minha senha</a><span>Novo por aqui? <a href="?modo=cadastro">Criar conta</a></span></p>
     </form>
 
     <form id="f-cadastro" data-modo="cadastro" class="hidden" novalidate>
@@ -30,7 +43,7 @@
       <p class="small muted">O MakerLab está em beta fechado: você precisa de um código de convite.</p>
       <div class="field"><label for="c-convite">Código de convite</label><input id="c-convite" name="convite" autocomplete="off" required maxlength="40"></div>
       <div class="field"><label for="c-email">E-mail</label><input id="c-email" name="email" type="email" autocomplete="email" required></div>
-      <div class="field"><label for="c-senha">Senha <span class="hint">Mínimo de 8 caracteres.</span></label><input id="c-senha" name="senha" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="btn link small" data-toggle-senha="c-senha" aria-pressed="false">Mostrar senha</button></div>
+      <div class="field"><label for="c-senha">Senha <span class="hint">Mínimo de 8 caracteres.</span></label><div class="senha-wrap"><input id="c-senha" name="senha" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="senha-ver" data-toggle-senha="c-senha" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
       <div class="field"><label><input type="checkbox" name="aceite" required>Li e aceito os <a href="termos.html" target="_blank">Termos de uso</a> e a <a href="privacidade.html" target="_blank">Política de privacidade</a>.</label></div>
       <button class="btn" type="submit">Criar conta</button>
       <p class="ou small muted"><span>ou</span></p>
@@ -49,11 +62,12 @@
 
     <form id="f-nova-senha" data-modo="nova-senha" class="hidden" novalidate>
       <h2>Nova senha</h2>
-      <div class="field"><label for="n-senha">Nova senha <span class="hint">Mínimo de 8 caracteres.</span></label><input id="n-senha" name="senha" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="btn link small" data-toggle-senha="n-senha" aria-pressed="false">Mostrar senha</button></div>
+      <div class="field"><label for="n-senha">Nova senha <span class="hint">Mínimo de 8 caracteres.</span></label><div class="senha-wrap"><input id="n-senha" name="senha" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="senha-ver" data-toggle-senha="n-senha" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></div></div>
       <button class="btn" type="submit">Salvar nova senha</button>
     </form>
   </div>
 </main>
+</div>
 <script src="vendor/supabase-2.120.1.js"></script>
 <script type="module" src="auth.js"></script>
 </body>

@@ -97,3 +97,16 @@ select tgname from pg_trigger where tgname = 'exigir_email_verificado';
   - em modo "Teste", só usuários cadastrados entram e o token expira em 7 dias;
   - publicada, qualquer conta Google cria um perfil `pending`, que não vê dados nem ocupa vaga do beta.
 - **Vínculo automático**: o Supabase junta a conta Google com uma conta de e-mail e senha de mesmo e-mail (verificado). Quem já tinha conta passa a entrar pelos dois métodos.
+
+## White-label da tela de login
+
+Em `public/config.js`, exporte opcionalmente:
+
+```js
+export const MARCA = { nome: 'Minha Loja', frase: 'Sua frase curta', cor: '#ff6600', logo: '/marcas/minha-loja.svg' };
+```
+
+Regras:
+- `logo` precisa ser um arquivo do próprio site, porque o CSP bloqueia imagens de outros domínios.
+- `cor` precisa estar no formato `#rrggbb`.
+- O texto é aplicado só como texto, nunca como HTML.

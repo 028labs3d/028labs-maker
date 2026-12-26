@@ -1,5 +1,17 @@
 import { sb, configured, msgErro, clientePkce } from './sb.js';
 import { destinoSeguro } from './destino.js';
+import * as CONFIG from './config.js';
+
+// White-label: config.js pode exportar MARCA = { nome, logo, cor, frase }. Valores validados; texto só via textContent.
+(m => {
+  if (!m || typeof m !== 'object') return;
+  const $ = id => document.getElementById(id);
+  if (typeof m.nome === 'string' && m.nome.trim()) { $('marca-nome').textContent = m.nome.trim().slice(0, 40); $('marca-logo').alt = m.nome.trim().slice(0, 40); }
+  if (typeof m.frase === 'string' && m.frase.trim()) $('marca-frase').textContent = m.frase.trim().slice(0, 140);
+  // logo do próprio site (o CSP img-src 'self' bloqueia imagens de outros domínios)
+  if (typeof m.logo === 'string' && /^\/(?![\/\\])[\w./-]+$/.test(m.logo)) $('marca-logo').src = m.logo;
+  if (typeof m.cor === 'string' && /^#[0-9a-f]{6}$/i.test(m.cor)) $('auth-marca').style.setProperty('--marca', m.cor);
+})(CONFIG.MARCA);
 
 const msg = document.getElementById('msg');
 const show = (text, kind = 'err') => { msg.innerHTML = ''; const d = document.createElement('div'); d.className = `alert ${kind}`; d.textContent = text; msg.appendChild(d); };
@@ -26,7 +38,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-toggle-senha]'); if (!b) return;
   const input = document.getElementById(b.dataset.toggleSenha), mostrar = input.type === 'password';
   input.type = mostrar ? 'text' : 'password';
-  b.textContent = mostrar ? 'Ocultar senha' : 'Mostrar senha'; b.setAttribute('aria-pressed', String(mostrar));
+  b.textContent = mostrar ? 'Ocultar' : 'Mostrar'; b.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha'); b.setAttribute('aria-pressed', String(mostrar));
 });
 
 // Reenvio da confirmação: aparece após o cadastro e quando o login acusa e-mail não confirmado.

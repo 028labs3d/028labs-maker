@@ -623,6 +623,16 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   check(decodeURIComponent(page.url().split('next=')[1]) === '/app.html#/historico', 'anônimo: app manda para o login com next=/app.html#/historico');
   await ctx.close();
 }
+{ // Login white-label: nome, frase e cor vêm do config.js; logo de outro domínio e cor inválida são ignorados
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon-test'; export const MARCA={nome:'Loja <b>X</b>',frase:'Sua frase',cor:'#ff6600',logo:'https://evil.com/x.png'};" }));
+  await page.goto(base + '/auth.html');
+  const m = await page.evaluate(() => ({ nome: document.getElementById('marca-nome').innerHTML, frase: document.getElementById('marca-frase').textContent,
+    cor: document.getElementById('auth-marca').style.getPropertyValue('--marca'), logo: document.getElementById('marca-logo').getAttribute('src') }));
+  check(m.nome === 'Loja &lt;b&gt;X&lt;/b&gt;' && m.frase === 'Sua frase' && m.cor === '#ff6600' && m.logo === 'logo.svg', 'login white-label: nome/frase/cor aplicados como texto; logo externo ignorado');
+  check(await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('#f-entrar .btn')].map(e => e.getBoundingClientRect()); return a.width === b.width && a.height === b.height; }), 'login: Entrar e Entrar com Google com mesma largura e altura');
+  await ctx.close();
+}
 await browser.close(); server.close();
 if (falhas.length) { console.error(`\n${falhas.length} falha(s)`); process.exit(1); }
 console.log('\nTODOS OS TESTES DE INTERFACE PASSARAM');
