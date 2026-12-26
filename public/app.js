@@ -823,7 +823,9 @@ function composicao(custo, taxas, fb) {
 // Controle deslizante do preço: do mínimo (margem mínima) até 200% do sugerido, por peça ou por anúncio.
 function ajusteHtml(r, mk) {
   const k = mk ? 'ecommerce' : 'social', c = r.categorias[k], lim = c.lim;
-  if (r.trava || !lim || !(lim.max > lim.min)) return '';
+  // aprovado = preço combinado com o cliente; a barra só volta depois de destravar (senão ela mexeria sem efeito)
+  if (r.trava) return `<p class="aj-trava small">🔒 Preço travado em <b>${fmtR(r.trava.total)}</b> porque o orçamento foi aprovado. <button type="button" class="btn link" data-action="destravar">Destravar para ajustar o preço</button></p>`;
+  if (!lim || !(lim.max > lim.min)) return '';
   // paradas da barra = só valores de vitrine (,90) entre o mínimo e 200%; o sugerido entra mesmo que não seja ,90
   const vals = []; for (let v = E.vitrineAcima(lim.min); v <= lim.max + 1e-9 && vals.length < 400; v = E.vitrineAcima(v + 0.01)) vals.push(v);
   if (!vals.some(v => Math.abs(v - lim.base) < 0.005)) { vals.push(Math.round(lim.base * 100) / 100); vals.sort((a, b) => a - b); }

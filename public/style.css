@@ -569,3 +569,4 @@ textarea.auto-alt { resize: vertical; min-height: 2.5em; overflow: hidden; }
 .canal-tile .tx b { color: #0f172a; }
 [data-theme=dark] .canal-tile .tx .small, [data-theme=dark] .canal-tile .tx .small * { color: #cbd5e1; }
 [data-theme=dark] .canal-tile .tx b { color: #f1f5f9; }
+.aj-trava { margin: 8px 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--inner); border: 1px dashed var(--line); }

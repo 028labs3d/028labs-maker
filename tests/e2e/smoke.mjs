@@ -160,7 +160,9 @@ for (const vp of [{ width: 1280, height: 900, nome: 'desktop' }, { width: 390, h
   await page.evaluate(() => { window.print = () => { window.__impresso = true; }; });
   await page.click('#calc-result [data-action=pdf]');
   check(await page.evaluate(() => window.__impresso) && (await page.textContent('#print-area')).includes('Ana Cliente') && (await page.textContent('#print-area')).includes('Prazo de entrega: 3 dias úteis') && zap.includes('\nPrazo: 3 dias úteis\n'), `[${vp.nome}] PDF: monta o documento com o cliente e abre a impressão`);
-  await page.click('[data-action=destravar]');
+  check(await page.locator('#calc-result .aj-trava [data-action=destravar]').count() === 1 && await page.locator('#calc-result input[type=range]').count() === 0, `[${vp.nome}] aprovado: no lugar da barra aparece a trava com botão para destravar`);
+  await page.click('#calc-result .aj-trava [data-action=destravar]');
+  check(await page.locator('#calc-result input[type=range]').count() === 1, `[${vp.nome}] destravado: a barra de ajuste volta`);
   check(await page.inputValue('#c-status') === 'Orçamento' && !(await page.textContent('#calc-result')).includes('Preço travado'), `[${vp.nome}] destravar volta o status para Orçamento`);
   await page.selectOption('#c-status', 'Aprovado'); await page.click('[data-action=salvar-calc]'); await page.waitForTimeout(300);
   // Histórico: busca, filtro e duplicar
